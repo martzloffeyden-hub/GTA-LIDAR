@@ -1,0 +1,67 @@
+name: GTA V Enhanced test report
+description: Results of the 10-minute protocol with the experimental Enhanced build (it worked or not, both help).
+title: "[Enhanced test] "
+labels: ["enhanced-test"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing! Follow the [10-minute protocol](https://github.com/martzloffeyden-hub/GTA-LIDAR/blob/main/docs/ENHANCED_TESTING.md) first.
+        A report saying "everything works" is as valuable as a bug report.
+  - type: dropdown
+    id: overall
+    attributes:
+      label: Overall result
+      options:
+        - Everything in the protocol worked
+        - Partly works (details below)
+        - Sensor turns on but nothing is drawn
+        - Nothing happens at all
+        - The game crashes
+    validations:
+      required: true
+  - type: checkboxes
+    id: steps
+    attributes:
+      label: Protocol steps that worked
+      options:
+        - label: "1. Story mode loads without crash"
+        - label: "2. Ctrl+Alt+I shows 'LiDAR V on' and 'Experimental build'"
+        - label: "3. Points and HUD panel visible"
+        - label: "4. Roof puck while driving, no flicker"
+        - label: "5. Overlay view, menu readable"
+        - label: "6. Livox Mid-40 rosette"
+        - label: "7. Resolution change / fullscreen toggle / alt-tab with the sensor on: no crash"
+        - label: "8. Mapping persistence"
+        - label: "9. Recording wrote files"
+        - label: "10. Ctrl+Alt+U snapshot written"
+        - label: "11. Diagnostic report written"
+  - type: input
+    id: versions
+    attributes:
+      label: Game build and hook versions
+      description: The diagnostic report lists them; otherwise give GTA V Enhanced build, ScriptHookV and ScriptHookVDotNet Enhanced versions.
+      placeholder: "GTA5_Enhanced.exe 1.0.xxxx, ScriptHookV xxxx, SHVDN Enhanced v1.1.0.6"
+  - type: input
+    id: hardware
+    attributes:
+      label: GPU, resolution, upscaler / frame generation, HDR on or off
+      placeholder: "RTX 4070, 2560x1440, DLSS Quality, frame generation off, HDR off"
+  - type: input
+    id: fps
+    attributes:
+      label: FPS with the sensor off / on (optional)
+      placeholder: "90 / 72"
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Diagnostic report
+      description: Paste the content of scripts\LidarV\diagnostic_*.txt (menu > Diagnostic report, or written automatically on errors).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: What you saw
+      description: Anything unexpected, and screenshots (drag and drop images here).

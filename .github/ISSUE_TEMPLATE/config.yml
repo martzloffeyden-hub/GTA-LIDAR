@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: GTA V Enhanced testing guide
+    url: https://github.com/martzloffeyden-hub/GTA-LIDAR/blob/main/docs/ENHANCED_TESTING.md
+    about: The 10-minute protocol and what the experimental build already passed without the game.

@@ -1,0 +1,48 @@
+name: Bug report
+description: Something does not work (Legacy or Enhanced).
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: edition
+    attributes:
+      label: Game edition
+      options:
+        - GTA V Legacy
+        - GTA V Enhanced
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: LiDAR V version
+      placeholder: "1.1.0 or 1.2.0-enhanced-exp.1"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Get in a car  2. Ctrl+Alt+I  3. ..."
+  - type: textarea
+    id: diagnostic
+    attributes:
+      label: Diagnostic report
+      description: |
+        Enhanced build: paste scripts\LidarV\diagnostic_*.txt (menu > Diagnostic report).
+        Version 1.1.0: paste the end of scripts\LidarV.log and the versions of ScriptHookV / ScriptHookVDotNet / LemonUI.
+      render: text
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Checks
+      options:
+        - label: Single-player story mode (script mods must never be used in GTA Online)
+          required: true
+        - label: The zip was unblocked before extraction (right-click > Properties > Unblock)
