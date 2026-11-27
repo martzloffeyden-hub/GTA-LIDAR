@@ -329,6 +329,8 @@ def detection_svg(csv):
         s.append(f'<circle cx="{X(r["range_m"][i]):.1f}" cy="{Y(0.5):.1f}" r="3.5" fill="{col}"/>')
         s.append(f'<text x="{L+pw+14}" y="{Y(0.5)-60+series.index((cond,rho,col,name,dash))*30+4:.1f}" fill="{col}" font-size="13">{name}</text>')
         s.append(f'<text x="{L+pw+14}" y="{Y(0.5)-60+series.index((cond,rho,col,name,dash))*30+18:.1f}" fill="{DIM}" font-size="11">R50 = {r["range_m"][i]:.0f} m</text>')
+    s.append(f'<line x1="{X(100):.1f}" x2="{X(100):.1f}" y1="{T}" y2="{T+ph}" stroke="{DIM}" stroke-width="1" stroke-dasharray="3 4"/>')
+    s.append(f'<text x="{X(100)+6:.1f}" y="{T+ph-8}" fill="{DIM}" font-size="11">VLP-16 max range 100 m: farther returns are discarded</text>')
     s.append(f'<circle cx="{X(55):.1f}" cy="{Y(0.9):.1f}" r="6" fill="none" stroke="{INK}" stroke-width="1.5"/>')
     s.append(f'<text x="{X(55)+10:.1f}" y="{Y(0.9)-10:.1f}" fill="{INK}" font-size="12">calibration: 10 % target, Pd = 0.90 at 55 m</text>')
     s.append("</svg>")

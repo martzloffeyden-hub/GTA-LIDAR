@@ -15,7 +15,7 @@
   <a href="docs/PHYSICS.md">Physics</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="docs/DATA_FORMATS.md">Data formats</a> ·
-  <a href="../../releases">Download</a> ·
+  <a href="https://github.com/martzloffeyden-hub/GTA-LIDAR/releases/latest">Download</a> ·
   <a href="README.fr.md">Français</a>
 </p>
 
@@ -144,7 +144,7 @@ Details: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 **Requirements:** GTA V (story mode, PC), [ScriptHookV](http://www.dev-c.com/gtav/scripthookv/),
 [ScriptHookVDotNet 3](https://github.com/scripthookvdotnet/scripthookvdotnet), [LemonUI](https://github.com/LemonUIbyLemon/LemonUI) (SHVDN3 build).
 
-1. Download the latest release zip and extract it.
+1. Download [the latest release zip](https://github.com/martzloffeyden-hub/GTA-LIDAR/releases/latest) and extract it.
 2. Install (copies three files into `scripts\`, never touches game files):
    ```powershell
    .\scripts\install.ps1 -GameDir "C:\Path\To\Grand Theft Auto V" -From .

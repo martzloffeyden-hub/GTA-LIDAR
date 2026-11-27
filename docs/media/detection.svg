@@ -39,6 +39,8 @@
 <circle cx="172.0" cy="219.0" r="3.5" fill="#B48CFF"/>
 <text x="684" y="253.0" fill="#B48CFF" font-size="13">10 %, fog V = 200 m</text>
 <text x="684" y="267.0" fill="#7D8BA6" font-size="11">R50 = 34 m</text>
+<line x1="370.0" x2="370.0" y1="64" y2="374" stroke="#7D8BA6" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="376.0" y="366" fill="#7D8BA6" font-size="11">VLP-16 max range 100 m: farther returns are discarded</text>
 <circle cx="235.0" cy="95.0" r="6" fill="none" stroke="#E8F1FF" stroke-width="1.5"/>
 <text x="245.0" y="85.0" fill="#E8F1FF" font-size="12">calibration: 10 % target, Pd = 0.90 at 55 m</text>
 </svg>
