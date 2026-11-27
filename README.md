@@ -58,8 +58,13 @@ then drop its `scripts` folder into your GTA V folder.
 rosette fill in · set *Persistence → Mapping* and drive: you are building a 3D map · make it rain or fog with any trainer and colour
 by *Echo type* · hit *Record*, then drop the `.ply` into the [web viewer](https://martzloffeyden-hub.github.io/GTA-LIDAR/).
 
-Troubleshooting and uninstall: [`docs/INSTALL.txt`](docs/INSTALL.txt) (also inside the zip). GTA V Enhanced (DirectX 12) and the old
-SHVDN 3.6.0 stable build are not supported; the mod tells you in game if SHVDN is too old.
+> [!TIP]
+> **Playing GTA V Enhanced?** You already own Legacy too: Rockstar gives every PC owner of GTA V, including new Enhanced buyers,
+> both editions. Launch **Grand Theft Auto V Legacy** from Steam, Epic or the Rockstar Launcher - it is where the script-mod
+> ecosystem (ScriptHookVDotNet, LSPDFR...) lives. Native Enhanced (DirectX 12) support is on the roadmap.
+
+Troubleshooting and uninstall: [`docs/INSTALL.txt`](docs/INSTALL.txt) (also inside the zip). The old SHVDN 3.6.0 stable build is not
+supported; the mod tells you in game if SHVDN is too old.
 
 ## At a glance
 
@@ -225,6 +230,7 @@ Being explicit about what this is not:
 ## Roadmap
 
 * English bench output and code comments
+* Native GTA V Enhanced support: DirectX 12 renderer through D3D11On12 (ScriptHookV and ScriptHookVDotNet Enhanced already expose the rest)
 * Packed session container (one indexed file instead of 46k PCDs) and ROS 2 bag export
 * Ground-truth semantic labels per point from GTA entity types
 * A KISS-ICP / LIO benchmark on the recorded sessions (motion-compensated vs raw)

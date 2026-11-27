@@ -3,7 +3,8 @@ https://github.com/martzloffeyden-hub/GTA-LIDAR
 
 REQUIREMENTS
   - GTA V Legacy for PC, story mode, DirectX 11 graphics mode (tested on game build 1.0.3889).
-    GTA V Enhanced (DirectX 12) is NOT supported.
+    Playing GTA V Enhanced? Every PC owner of GTA V also owns GTA V Legacy (Rockstar ships both editions):
+    launch "Grand Theft Auto V Legacy" from Steam, Epic or the Rockstar Launcher. Enhanced itself is not supported yet.
   - ScriptHookV matching your game build ............ http://www.dev-c.com/gtav/scripthookv/
   - ScriptHookVDotNet 3, v3.7.0 NIGHTLY build ....... https://github.com/scripthookvdotnet/scripthookvdotnet-nightly/releases
     (tested with nightly.188; the old 3.6.0 "stable" release is too old and the mod will tell you so)
