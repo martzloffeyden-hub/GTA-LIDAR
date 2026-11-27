@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 # No game file is modified. -From: folder holding the three files (default: build\ after scripts\build.ps1, or an unzipped release).
 $root = Split-Path $PSScriptRoot -Parent
 if (!$GameDir) { throw 'Pass -GameDir "<GTA V folder>" or set GTAV_DIR.' }
-if (!$From) { $From = Join-Path $root 'build' }
+if (!$From) { $From = Join-Path $root 'build'; if (!(Test-Path (Join-Path $From 'LidarV.dll'))) { $From = $root } }   # repo build, else unzipped release
 if (Get-Process GTA5 -ErrorAction SilentlyContinue) { throw 'Close GTA V first.' }
 $report = Join-Path $From 'BUILD_REPORT.txt'
 if ((Test-Path $report) -and !((Get-Content $report) -contains 'BUILD_OK')) { throw 'Last build failed: run scripts\build.ps1 again.' }
