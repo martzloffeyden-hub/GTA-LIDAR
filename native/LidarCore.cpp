@@ -5,8 +5,12 @@
 //     ID3DDeviceContextState (SwapDeviceContextState) pour ne jamais toucher l'etat du moteur RAGE.
 // Compile avec MinGW-w64 (g++), aucune dependance hors Windows (d3dcompiler_47 charge dynamiquement).
 #define WIN32_LEAN_AND_MEAN
+#define WIDL_EXPLICIT_AGGREGATE_RETURNS   // COM methods returning structs (D3D12 GetDesc, GetAdapterLuid) use the MSVC hidden-pointer ABI
 #include <windows.h>
 #include <d3d11_1.h>
+#include <d3d12.h>
+#include <dxgi1_4.h>
+#include <d3d11on12.h>   // GTA V Enhanced (DirectX 12): same D3D11 renderer, hosted on the game's D3D12 queue
 #include <stdint.h>
 #include <stdio.h>
 #include <stdarg.h>
@@ -172,7 +176,10 @@ struct Gpu
     UINT w, h; DXGI_SAMPLE_DESC samples;
     int capacity; uint32_t write; uint64_t total;
     bool failed;
+    int api;                                   // 0 none, 11 game is D3D11 (Legacy), 12 game is D3D12 (Enhanced, via D3D11On12)
+    ID3D11On12Device* on12; ID3D12CommandQueue* queue;
 };
+static char g_gpuName[128] = {0};
 static Gpu G = {};
 
 struct Batch { float t; uint64_t totalAfter; };
@@ -333,7 +340,9 @@ static void ReleaseAll()
     SafeRelease(G.vsPanel); SafeRelease(G.psPanel);
     SafeRelease(G.blend); SafeRelease(G.dsOn); SafeRelease(G.dsOff); SafeRelease(G.rs); SafeRelease(G.samp);
     for (int i = 0; i < 2; i++) { SafeRelease(G.panelTex[i]); SafeRelease(G.panelSrv[i]); G.panelW[i] = G.panelH[i] = 0; }
-    SafeRelease(G.state); SafeRelease(G.ctx1); SafeRelease(G.ctx); SafeRelease(G.dev);
+    if (G.api == 12 && G.ctx) { G.ctx->ClearState(); G.ctx->Flush(); }   // 11on12: hand every reference back before the device dies
+    SafeRelease(G.state); SafeRelease(G.ctx1); SafeRelease(G.ctx); SafeRelease(G.on12); SafeRelease(G.dev); SafeRelease(G.queue);
+    G.api = 0;
 }
 
 static bool CreateResources(ID3D11Device* dev)
@@ -425,6 +434,35 @@ static bool EnsureTargets(ID3D11Texture2D* bb)
     if (FAILED(hr = G.dev->CreateDepthStencilView(G.depth, &dv, &G.dsv))) { Log("DSV 0x%08lX", (unsigned long)hr); return false; }
     G.bbPtr = (void*)bb; G.w = d.Width; G.h = d.Height; G.samples = d.SampleDesc;
     Log("Cible de rendu %ux%u format %d MSAA %u", d.Width, d.Height, (int)d.Format, d.SampleDesc.Count);
+    return true;
+}
+
+// D3D12 path: the wrapped back buffer is a new object every frame, so the RTV is per frame; the depth buffer is kept
+// as long as the size does not change. No view on a wrapped resource survives the frame (ResizeBuffers must succeed).
+static bool EnsureTargets12(ID3D11Texture2D* bb)
+{
+    D3D11_TEXTURE2D_DESC d; bb->GetDesc(&d);
+    HRESULT hr;
+    if (!G.depth || G.w != d.Width || G.h != d.Height || G.samples.Count != d.SampleDesc.Count)
+    {
+        SafeRelease(G.dsv); SafeRelease(G.depth);
+        D3D11_TEXTURE2D_DESC dd = {};
+        dd.Width = d.Width; dd.Height = d.Height; dd.MipLevels = 1; dd.ArraySize = 1;
+        dd.Format = DXGI_FORMAT_D32_FLOAT; dd.SampleDesc = d.SampleDesc; dd.Usage = D3D11_USAGE_DEFAULT; dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+        if (FAILED(hr = G.dev->CreateTexture2D(&dd, nullptr, &G.depth))) { Log("Depth (D3D12 path) 0x%08lX", (unsigned long)hr); return false; }
+        D3D11_DEPTH_STENCIL_VIEW_DESC dv = {};
+        dv.Format = DXGI_FORMAT_D32_FLOAT;
+        dv.ViewDimension = d.SampleDesc.Count > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
+        if (FAILED(hr = G.dev->CreateDepthStencilView(G.depth, &dv, &G.dsv))) { Log("DSV (D3D12 path) 0x%08lX", (unsigned long)hr); return false; }
+        G.w = d.Width; G.h = d.Height; G.samples = d.SampleDesc;
+        Log("Render target (D3D12 path) %ux%u format %d", d.Width, d.Height, (int)d.Format);
+    }
+    SafeRelease(G.rtv);
+    D3D11_RENDER_TARGET_VIEW_DESC rv = {};
+    rv.Format = RtvFormat(d.Format);
+    rv.ViewDimension = d.SampleDesc.Count > 1 ? D3D11_RTV_DIMENSION_TEXTURE2DMS : D3D11_RTV_DIMENSION_TEXTURE2D;
+    if (FAILED(hr = G.dev->CreateRenderTargetView(bb, &rv, &G.rtv))) { Log("RTV (D3D12 path) 0x%08lX (format %d)", (unsigned long)hr, (int)d.Format); return false; }
+    G.bbPtr = (void*)bb;
     return true;
 }
 
@@ -653,13 +691,13 @@ static void RenderTo(ID3D11Texture2D* bb)
     LARGE_INTEGER f, a, b; QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
     View v;
     if (!PickView(&v)) return;
-    if (!EnsureTargets(bb)) { G.failed = true; return; }
+    if (!(G.api == 12 ? EnsureTargets12(bb) : EnsureTargets(bb))) { G.failed = true; return; }
     ID3DDeviceContextState* prev = nullptr;
-    G.ctx1->SwapDeviceContextState(G.state, &prev);
+    if (G.state) G.ctx1->SwapDeviceContextState(G.state, &prev);   // D3D11 game: isolate from RAGE's state. D3D12: the device is ours alone
     Upload(v.now);
     if (InterlockedCompareExchange(&g_renderOn, 0, 0)) Draw(v, G.w, G.h);
     if (InterlockedExchange(&g_capReq, 0)) DoCapture(bb);
-    G.ctx1->SwapDeviceContextState(prev, nullptr);
+    if (G.state) G.ctx1->SwapDeviceContextState(prev, nullptr);
     SafeRelease(prev);
     QueryPerformanceCounter(&b);
     g_stats.cpuMs = (float)((b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart);
@@ -688,6 +726,139 @@ static bool InitDevice(ID3D11Device* dev)
     return ok;
 }
 
+// Adapter name for diagnostic reports (D3D11: from the device; D3D12: from the device LUID).
+static void AdapterName(IDXGIAdapter* a)
+{
+    DXGI_ADAPTER_DESC d;
+    if (a && SUCCEEDED(a->GetDesc(&d))) WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, g_gpuName, sizeof(g_gpuName), nullptr, nullptr);
+}
+
+static void AdapterNameFromLuid(LUID luid)
+{
+    typedef HRESULT (WINAPI* FnFactory)(REFIID, void**);
+    HMODULE dxgi = GetModuleHandleA("dxgi.dll");
+    FnFactory make = dxgi ? Proc<FnFactory>(dxgi, "CreateDXGIFactory1") : nullptr;
+    IDXGIFactory4* f = nullptr; IDXGIAdapter* a = nullptr;
+    if (make && SUCCEEDED(make(__uuidof(IDXGIFactory4), (void**)&f)) && SUCCEEDED(f->EnumAdapterByLuid(luid, __uuidof(IDXGIAdapter), (void**)&a))) AdapterName(a);
+    SafeRelease(a); SafeRelease(f);
+}
+
+// D3D12 swap chains do not hand out the queue they present on (GetDevice(ID3D12CommandQueue) fails, measured by
+// tests/RenderTest12). Standard overlay technique: patch ID3D12CommandQueue::ExecuteCommandLists in the runtime's vtable
+// (shared by every queue) and note the DIRECT queue(s) of the game's device. The hook only records a pointer.
+typedef void (STDMETHODCALLTYPE* FnExecLists)(ID3D12CommandQueue*, UINT, ID3D12CommandList* const*);
+static FnExecLists g_origExec = nullptr;
+static ID3D12Device* g_hookDevice = nullptr;
+static ID3D12CommandQueue* volatile g_gameQueue = nullptr;
+static ID3D12CommandQueue* g_seenQueues[16]; static volatile LONG g_seenCount = 0, g_directQueues = 0;
+static SRWLOCK g_hookLock = SRWLOCK_INIT;
+static bool g_hookInstalled = false; static int g_waitFrames = 0;
+
+static void STDMETHODCALLTYPE HookExecuteCommandLists(ID3D12CommandQueue* q, UINT n, ID3D12CommandList* const* lists)
+{
+    if (q != g_gameQueue)
+    {
+        AcquireSRWLockExclusive(&g_hookLock);
+        bool seen = false;
+        for (LONG i = 0; i < g_seenCount; i++) if (g_seenQueues[i] == q) { seen = true; break; }
+        if (!seen && g_seenCount < 16)
+        {
+            g_seenQueues[g_seenCount++] = q;
+            ID3D12Device* d = nullptr;
+            D3D12_COMMAND_QUEUE_DESC qd = q->GetDesc();
+            if (qd.Type == D3D12_COMMAND_LIST_TYPE_DIRECT && SUCCEEDED(q->GetDevice(__uuidof(ID3D12Device), (void**)&d)) && d == g_hookDevice)
+            {
+                g_directQueues++;
+                if (!g_gameQueue) g_gameQueue = q;
+            }
+            SafeRelease(d);
+        }
+        ReleaseSRWLockExclusive(&g_hookLock);
+    }
+    g_origExec(q, n, lists);
+}
+
+static bool InstallQueueHook(IDXGISwapChain* sc)
+{
+    ID3D12Device* d = nullptr;
+    if (FAILED(sc->GetDevice(__uuidof(ID3D12Device), (void**)&d)) || !d) { Log("Swap chain is neither D3D11 nor D3D12"); return false; }
+    D3D12_COMMAND_QUEUE_DESC qd = {}; qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+    ID3D12CommandQueue* tmp = nullptr;
+    if (FAILED(d->CreateCommandQueue(&qd, __uuidof(ID3D12CommandQueue), (void**)&tmp)) || !tmp) { d->Release(); Log("Temporary D3D12 queue failed"); return false; }
+    void** slot = &(*(void***)tmp)[10];        // IUnknown 0-2, ID3D12Object 3-6, GetDevice 7, Update/CopyTileMappings 8-9, ExecuteCommandLists 10
+    DWORD old = 0;
+    bool ok = VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old) != 0;
+    if (ok)
+    {
+        if (*slot != (void*)HookExecuteCommandLists)
+        {
+            g_origExec = (FnExecLists)*slot;
+            InterlockedExchangePointer(slot, (void*)HookExecuteCommandLists);
+        }
+        VirtualProtect(slot, sizeof(void*), old, &old);
+        // the vtable now points into this module: it must never be unloaded (SHVDN reloads load a new copy instead)
+        HMODULE self = nullptr;
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCSTR)(void*)HookExecuteCommandLists, &self);
+        g_hookDevice = d;                         // kept: identifies the game's queues
+        Log("D3D12 swap chain: ExecuteCommandLists hooked to find the game's queue");
+    }
+    else { Log("VirtualProtect on the queue vtable failed (%lu)", GetLastError()); d->Release(); }
+    tmp->Release();
+    return ok;
+}
+
+// GTA V Enhanced: the swap chain was created on the game's D3D12 direct queue. We build a D3D11-on-12 device on that
+// same queue, so the whole D3D11 renderer above is reused unchanged and our work is submitted in order before Present.
+static bool InitDevice12(ID3D12CommandQueue* q)
+{
+    typedef HRESULT (WINAPI* Fn11On12)(IUnknown*, UINT, const D3D_FEATURE_LEVEL*, UINT, IUnknown* const*, UINT, UINT, ID3D11Device**, ID3D11DeviceContext**, D3D_FEATURE_LEVEL*);
+    D3D12_COMMAND_QUEUE_DESC qd = q->GetDesc();
+    if (qd.Type != D3D12_COMMAND_LIST_TYPE_DIRECT) { Log("D3D12 queue type %d is not DIRECT", (int)qd.Type); return false; }
+    ID3D12Device* d12 = nullptr;
+    if (FAILED(q->GetDevice(__uuidof(ID3D12Device), (void**)&d12)) || !d12) { Log("D3D12 queue without device"); return false; }
+    AdapterNameFromLuid(d12->GetAdapterLuid());
+    HMODULE d3d11 = LoadLibraryA("d3d11.dll");
+    Fn11On12 create = d3d11 ? Proc<Fn11On12>(d3d11, "D3D11On12CreateDevice") : nullptr;
+    if (!create) { d12->Release(); Log("D3D11On12CreateDevice not found"); return false; }
+    IUnknown* queues[1] = { q };
+    ID3D11Device* dev = nullptr; D3D_FEATURE_LEVEL fl = D3D_FEATURE_LEVEL_11_0;
+    HRESULT hr = create(d12, 0, nullptr, 0, queues, 1, 0, &dev, &G.ctx, &fl);
+    d12->Release();
+    if (FAILED(hr) || !dev) { Log("D3D11On12CreateDevice 0x%08lX", (unsigned long)hr); return false; }
+    G.dev = dev;                                   // keeps the reference returned by the factory
+    if (FAILED(dev->QueryInterface(__uuidof(ID3D11On12Device), (void**)&G.on12))) { Log("ID3D11On12Device unavailable"); return false; }
+    G.queue = q; q->AddRef();
+    G.api = 12;
+    bool ok = CreateResources(dev);
+    if (ok) Log("GPU ready (D3D12 via D3D11On12): level %X, capacity %d points, adapter %s", (unsigned)fl, G.capacity, g_gpuName);
+    return ok;
+}
+
+// One frame on a D3D12 swap chain: wrap the current back buffer (PRESENT -> PRESENT), render, hand it back, flush.
+static void RenderFrame12(IDXGISwapChain* sc)
+{
+    IDXGISwapChain3* sc3 = nullptr;
+    if (FAILED(sc->QueryInterface(__uuidof(IDXGISwapChain3), (void**)&sc3)) || !sc3) { g_stats.errors++; return; }
+    UINT idx = sc3->GetCurrentBackBufferIndex();
+    ID3D12Resource* res = nullptr;
+    HRESULT hr = sc3->GetBuffer(idx, __uuidof(ID3D12Resource), (void**)&res);
+    sc3->Release();
+    if (FAILED(hr) || !res) { g_stats.errors++; return; }
+    D3D11_RESOURCE_FLAGS rf = {}; rf.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ID3D11Texture2D* bb = nullptr;
+    hr = G.on12->CreateWrappedResource(res, &rf, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PRESENT, __uuidof(ID3D11Texture2D), (void**)&bb);
+    res->Release();
+    if (FAILED(hr) || !bb) { if (g_stats.errors++ < 3) Log("CreateWrappedResource 0x%08lX", (unsigned long)hr); return; }
+    ID3D11Resource* wr = bb;
+    G.on12->AcquireWrappedResources(&wr, 1);
+    RenderTo(bb);
+    SafeRelease(G.rtv); G.bbPtr = nullptr;     // never keep a view on the game's back buffer past this frame
+    G.ctx->ClearState();                       // unbind everything that references the wrapped buffer
+    G.on12->ReleaseWrappedResources(&wr, 1);
+    G.ctx->Flush();                            // submit to the game's queue now, ahead of its Present
+    bb->Release();
+}
+
 static void OnPresent(void* swapChain)
 {
     if (G.failed) return;
@@ -700,12 +871,27 @@ static void OnPresent(void* swapChain)
     if (!G.dev)
     {
         ID3D11Device* dev = nullptr;
-        if (FAILED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev)) || !dev) { Log("Pas de peripherique D3D11 sur la swapchain"); G.failed = true; return; }
-        bool ok = InitDevice(dev);
-        dev->Release();
-        if (!ok) { G.failed = true; g_stats.state = -1; ReleaseAll(); return; }
+        if (SUCCEEDED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev)) && dev)
+        {
+            // GTA V Legacy (D3D11): unchanged path
+            bool ok = InitDevice(dev);
+            if (ok) { G.api = 11; IDXGIDevice* xd = nullptr; IDXGIAdapter* a = nullptr; if (SUCCEEDED(dev->QueryInterface(__uuidof(IDXGIDevice), (void**)&xd)) && SUCCEEDED(xd->GetAdapter(&a))) AdapterName(a); SafeRelease(a); SafeRelease(xd); }
+            dev->Release();
+            if (!ok) { G.failed = true; g_stats.state = -1; ReleaseAll(); return; }
+        }
+        else
+        {
+            // GTA V Enhanced (D3D12): find the game's direct queue first (hook), then build D3D11On12 on it
+            if (!g_hookInstalled) { if (!InstallQueueHook(sc)) { G.failed = true; g_stats.state = -1; return; } g_hookInstalled = true; return; }
+            ID3D12CommandQueue* q = g_gameQueue;
+            if (!q) { if (++g_waitFrames == 600) Log("No D3D12 direct queue of the game seen after 600 frames"); return; }
+            if (g_directQueues > 1) Log("%ld direct queues on the game's device: using the first one", (long)g_directQueues);
+            bool ok = InitDevice12(q);
+            if (!ok) { G.failed = true; g_stats.state = -1; ReleaseAll(); return; }
+        }
         g_stats.state = 1;
     }
+    if (G.api == 12) { RenderFrame12(sc); if (G.failed) { g_stats.state = -1; ReleaseAll(); } return; }
     ID3D11Texture2D* bb = nullptr;
     if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&bb)) || !bb) { g_stats.errors++; return; }
     RenderTo(bb);
@@ -722,7 +908,16 @@ static void __attribute__((used)) PresentEntry(void* sc)
 // ------------------------------------------------------------------ API
 static bool g_registered = false;
 
-EXPORT int lc_version() { return 3; }
+EXPORT int lc_version() { return 4; }
+
+// Diagnostics: graphics API the game presents with (0 not yet known, 11 Legacy, 12 Enhanced) and adapter name.
+EXPORT int lc_render_api() { return G.api; }
+EXPORT const char* lc_gpu_name() { return g_gpuName; }
+// D3D12 only: distinct direct queues seen on the game's device (1 expected), -1 if the queue hook is not installed.
+EXPORT int lc_d3d12_queues() { return g_hookInstalled ? (int)g_directQueues : -1; }
+
+// Offline benches: drive the present callback with a swap chain the bench created (D3D11 or D3D12).
+EXPORT void lc_test_present(void* swapChain) { PresentEntry(swapChain); }
 
 EXPORT int lc_init(const char* logPath, int capacity, int latency)
 {

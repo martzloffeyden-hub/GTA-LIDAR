@@ -239,7 +239,9 @@ namespace LidarV
             {
                 Model m = new Model(name);
                 if (!m.IsInCdImage || !m.Request(1000)) continue;
-                Prop pr = Prop.Create(m, v.Position + new Vector3(0f, 0f, 3f), false, false);
+#pragma warning disable 618   // obsolete in SHVDN nightly, but the only spawn API SHVDN Enhanced has
+                Prop pr = World.CreateProp(m, v.Position + new Vector3(0f, 0f, 3f), false, false);   // World.CreateProp: also in SHVDN Enhanced
+#pragma warning restore 618
                 if (pr == null) continue;
                 pr.IsCollisionEnabled = false;
                 bool flat = profile.Pattern == PatternKind.Rosette || profile.Pattern == PatternKind.Raster;

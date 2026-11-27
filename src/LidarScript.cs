@@ -48,7 +48,7 @@ namespace LidarV
         private NativeMenu menu;
         private NativeListItem<string> liSensor, liView, liColor, liMode, liDecay, liSize, liBudget, liTls;
         private NativeCheckboxItem cbDeskew, cbPanel, cbWeather, cbSun, cbEdges, cbBloom, cbEgo, cbFoliage;
-        private NativeItem itRecord, itSnap, itTls, itClear;
+        private NativeItem itRecord, itSnap, itTls, itClear, itDiag;
         private HudTexture hudTex;
 
         private static readonly string[] ViewNames = { "Overlay", "Sensor view", "Mask" };
@@ -161,7 +161,8 @@ namespace LidarV
             liTls = new NativeListItem<string>("Terrestrial scanner: resolution", TlsNames); liTls.SelectedIndex = Math.Max(0, Array.IndexOf(TlsValues, tlsRes));
             itTls = new NativeItem("Terrestrial scanner: start a station", "On foot. Tripod placed in front of you, 360 x 145 deg dome, PLY export at the end.");
             itClear = new NativeItem("Clear the cloud");
-            foreach (NativeItem it in new NativeItem[] { liSensor, liView, liColor, liMode, liDecay, cbDeskew, liSize, cbPanel, cbWeather, cbSun, cbEdges, cbBloom, cbEgo, cbFoliage, liBudget, itRecord, itSnap, liTls, itTls, itClear })
+            itDiag = new NativeItem("Diagnostic report (for bug reports)", "Writes scripts\\LidarV\\diagnostic_*.txt: versions, graphics path, GPU, statistics, log. Attach it to a GitHub issue.");
+            foreach (NativeItem it in new NativeItem[] { liSensor, liView, liColor, liMode, liDecay, cbDeskew, liSize, cbPanel, cbWeather, cbSun, cbEdges, cbBloom, cbEgo, cbFoliage, liBudget, itRecord, itSnap, liTls, itTls, itClear, itDiag })
                 menu.Add(it);
             pool.Add(menu);
             liSensor.ItemChanged += (s, e) => { sensorId = Profiles.All[liSensor.SelectedIndex].Id; if (enabled) { tlsActive = false; SetupSensor(Profiles.ById(sensorId)); } };
@@ -184,6 +185,7 @@ namespace LidarV
             itSnap.Activated += (s, e) => Snapshot();
             itTls.Activated += (s, e) => StartTls();
             itClear.Activated += (s, e) => { if (core != null) core.Clear(); mirrorTotal = 0; };
+            itDiag.Activated += (s, e) => { try { Notify("Diagnostic report saved: ~c~" + Path.GetFileName(WriteReport("requested from the menu")) + "~s~"); } catch (Exception ex) { Log("Report: " + ex); } };
         }
 
         private static int NearestDecay(float d)
@@ -216,16 +218,17 @@ namespace LidarV
 
         private void Toggle()
         {
-            if (!shvdnOk) { Notify("~r~LiDAR V needs ScriptHookVDotNet v3.7.0 nightly~s~ (the 3.6.0 stable build is too old). See the GitHub page."); return; }
+            if (!shvdnOk) { Notify("~r~LiDAR V needs ScriptHookVDotNet v3.7.0 nightly~s~ (Legacy) or ~r~ScriptHookVDotNet Enhanced~s~ (Enhanced). The 3.6.0 stable build is too old."); DiagAuto("ScriptHookVDotNet without ExecuteTaskWithGameThreadTlsContext"); return; }
             if (failed) { Notify("~r~LiDAR V unavailable~s~ (see scripts\\LidarV.log)"); return; }
             if (!enabled)
             {
-                if (!InitEngine()) { failed = true; Notify("~r~LiDAR V: native core not found~s~ (scripts\\LidarV\\LidarCore.native)"); return; }
+                if (!InitEngine()) { failed = true; Notify("~r~LiDAR V: native core not found~s~ (scripts\\LidarV\\LidarCore.native)"); DiagAuto("native core failed to load"); return; }
                 enabled = true; scanning = true;
                 SetupSensor(Profiles.ById(sensorId));
                 core.Clear(); mirrorTotal = 0;
                 core.RenderEnable(1);
                 Notify("~b~LiDAR V~s~ on: " + profile.Name + (gpuOk ? "" : " ~o~(GPU rendering unavailable)~s~"));
+                DiagNotice();
             }
             else
             {
@@ -257,11 +260,12 @@ namespace LidarV
                 if (tlsActive && pattern.DomeIndex >= pattern.DomeTotal) FinishTls();
                 if (enabled) { UpdateView(); PanelCompose(); Hud(dt); }
                 PeriodicLog(dt);
+                DiagTick(dt);
             }
             catch (Exception ex)
             {
                 Log("Error: " + ex);
-                if (!failed) { failed = true; enabled = false; Notify("~r~LiDAR V: error~s~ (scripts\\LidarV.log)"); try { if (core != null) core.RenderEnable(0); } catch { } }
+                if (!failed) { failed = true; enabled = false; Notify("~r~LiDAR V: error~s~ (scripts\\LidarV.log)"); try { if (core != null) core.RenderEnable(0); } catch { } DiagAuto("exception: " + ex.Message); }
             }
         }
 
@@ -486,7 +490,9 @@ namespace LidarV
             float top = 1.55f;
             if (m.IsInCdImage && m.Request(1500))
             {
-                tripod = Prop.Create(m, new Vector3(at.X, at.Y, gz), false, false);
+#pragma warning disable 618   // obsolete in SHVDN nightly, but the only spawn API SHVDN Enhanced has
+                tripod = World.CreateProp(m, new Vector3(at.X, at.Y, gz), false, false);   // also in SHVDN Enhanced
+#pragma warning restore 618
                 if (tripod != null) { tripod.IsCollisionEnabled = false; tripod.Heading = me.Heading; Vector3 mn, mx; m.GetDimensions(out mn, out mx); top = Math.Max(0.8f, mx.Z - mn.Z) + 0.05f; }
                 m.MarkAsNoLongerNeeded();
             }

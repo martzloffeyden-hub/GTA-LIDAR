@@ -1,10 +1,12 @@
-param([string]$GameDir = $env:GTAV_DIR)
+param([string]$GameDir = $env:GTAV_DIR, [string]$ShvdnEnhancedDir)
 $ErrorActionPreference = 'Stop'
 # Builds LiDAR V and runs both test benches:
 #   1) native core   native/LidarCore.cpp -> build/LidarCore.native   (MinGW-w64 g++, -Wall -Wextra, zero warnings)
 #   2) SHVDN3 script src/*.cs             -> build/LidarV.dll          (csc, /warn:4, zero warnings)
 #   3) physics bench tests/LidarTests     (53 checks of the sensor model against datasheets and physics)
 #   4) GPU bench     tests/RenderTest     (10 checks on a real Direct3D 11 device, pixels read back)
+#      D3D12 bench   tests/RenderTest12   (GTA V Enhanced path: real D3D12 device and flip swap chain, pixels read back)
+# -ShvdnEnhancedDir: folder with ScriptHookVDotNet Enhanced's ScriptHookVDotNet3.dll + .asi, to compile-check the mod against it.
 # GameDir must contain ScriptHookVDotNet3.dll, ScriptHookVDotNet.asi and scripts\LemonUI.SHVDN3.dll (compile-time references only).
 $root = Split-Path $PSScriptRoot -Parent
 if (!$GameDir) { throw 'Pass -GameDir "<GTA V folder>" or set GTAV_DIR.' }
@@ -60,6 +62,26 @@ try {
   NoWarn $o 'warning CS' 'GPU bench'
   $r = & $t2 $native 2>&1; foreach ($l in $r) { $report.Add([string]$l) }
   if ($LASTEXITCODE -ne 0) { Fail 'GPU bench failed' }
+
+  # 4b) D3D12 bench (GTA V Enhanced path): real D3D12 device + flip swap chain driving the same present callback
+  $t3 = Join-Path $out 'RenderTest12.exe'
+  $o = & $gpp -std=c++17 -O2 -Wall -Wextra -static -o $t3 (Join-Path $root 'tests\RenderTest12.cpp') 2>&1
+  foreach ($l in $o) { $report.Add([string]$l) }
+  if ($LASTEXITCODE -ne 0) { Fail 'D3D12 bench build failed' }
+  NoWarn $o 'warning' 'D3D12 bench'
+  $r = & $t3 $native 2>&1; foreach ($l in $r) { $report.Add([string]$l) }
+  if ($LASTEXITCODE -ne 0) { Fail 'D3D12 bench failed' }
+
+  # 4c) optional: compile the mod against ScriptHookVDotNet Enhanced (proves every managed API it uses exists there)
+  if ($ShvdnEnhancedDir) {
+    $eApi = Join-Path $ShvdnEnhancedDir 'ScriptHookVDotNet3.dll'; $eAsi = Join-Path $ShvdnEnhancedDir 'ScriptHookVDotNet.asi'
+    foreach ($f in $eApi, $eAsi) { if (!(Test-Path $f)) { Fail "Not found: $f" } }
+    $eRef = Join-Path $out 'enh\ScriptHookVDotNet.dll'; New-Item -ItemType Directory -Force (Split-Path $eRef) | Out-Null; Copy-Item $eAsi $eRef -Force
+    $o = & $csc /nologo /warn:4 /unsafe /platform:x64 /target:library /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll "/r:$eApi" "/r:$eRef" "/r:$lemon" ("/out:" + (Join-Path $out 'enh\LidarV_vs_SHVDN_Enhanced.dll')) $src 2>&1
+    foreach ($l in $o) { $report.Add([string]$l) }
+    if ($LASTEXITCODE -ne 0) { Fail 'Mod does not compile against ScriptHookVDotNet Enhanced' }
+    $report.Add('SHVDN_ENHANCED_API_OK ' + (Get-Item $eApi).VersionInfo.FileVersion)
+  }
 
   # 5) reflection check: the script type derives from GTA.Script
   [void][Reflection.Assembly]::LoadFrom($api)

@@ -224,7 +224,9 @@ namespace LidarV
                     if (Function.Call<bool>(Hash.GET_CLOSEST_VEHICLE_NODE_WITH_HEADING, at.X, at.Y, at.Z, p, h, 1, 3f, 0)) { at = p.GetResult<Vector3>(); heading = h.GetResult<float>(); }
                 Model m = new Model("sultan");
                 if (!m.Request(3000)) { Log("AUTOTEST : modele sultan indisponible"); return; }
-                v = Vehicle.Create(m, at + new Vector3(0f, 0f, 0.5f), heading);
+#pragma warning disable 618   // obsolete in SHVDN nightly, but the only spawn API SHVDN Enhanced has
+                v = World.CreateVehicle(m, at + new Vector3(0f, 0f, 0.5f), heading);   // World.Create*: present in SHVDN nightly and SHVDN Enhanced
+#pragma warning restore 618
                 m.MarkAsNoLongerNeeded();
                 if (v == null) { Log("AUTOTEST : vehicule non cree"); return; }
                 me.SetIntoVehicle(v, VehicleSeat.Driver);

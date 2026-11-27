@@ -50,6 +50,7 @@ namespace LidarV
         public DVersion Version; public DInit Init; public DVoid Shutdown, Clear; public DInt RenderEnable; public DNatives SetNatives;
         public DCast Cast; public DCollect Collect; public DCastSync CastSync; public DWater Water;
         public DPoints Points; public DView View; public DPanel Panel; public DStats Stats; public DLastError LastErrorPtr; public DTestRender TestRender; public DCapture Capture;
+        public DVersion RenderApi, D3d12Queues; public DLastError GpuName;   // diagnostics (native v4+), null with an older core
         public readonly IntPtr Module;
 
         public Core(string path)
@@ -61,6 +62,13 @@ namespace LidarV
             Cast = Get<DCast>("lc_cast"); Collect = Get<DCollect>("lc_collect"); CastSync = Get<DCastSync>("lc_cast_sync"); Water = Get<DWater>("lc_water");
             Points = Get<DPoints>("lc_points"); View = Get<DView>("lc_view"); Panel = Get<DPanel>("lc_panel"); Stats = Get<DStats>("lc_stats");
             LastErrorPtr = Get<DLastError>("lc_last_error"); TestRender = Get<DTestRender>("lc_test_render"); Capture = Get<DCapture>("lc_capture");
+            RenderApi = Optional<DVersion>("lc_render_api"); D3d12Queues = Optional<DVersion>("lc_d3d12_queues"); GpuName = Optional<DLastError>("lc_gpu_name");
+        }
+
+        private T Optional<T>(string name) where T : class
+        {
+            IntPtr f = GetProcAddress(Module, name);
+            return f == IntPtr.Zero ? null : Marshal.GetDelegateForFunctionPointer(f, typeof(T)) as T;
         }
 
         private T Get<T>(string name) where T : class
