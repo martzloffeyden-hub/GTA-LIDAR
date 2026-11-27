@@ -75,3 +75,8 @@ végétation de GTA.
 - `scripts\install.ps1 -GameDir <dossier GTA V>` : copie `LidarV.dll`, `LidarV.ini`, `LidarV\LidarCore.native` (aucun fichier du jeu modifié).
 - `scripts\uninstall.ps1 -GameDir <dossier GTA V>` : retire le mod (les captures sont déplacées dans `captures_saved`, jamais supprimées).
 - `[TestAuto] Actif = true` dans `LidarV.ini` : banc d'essai en jeu (18 étapes, une capture d'écran par étape dans `scripts\LidarV\TestAuto`).
+
+## Crédits
+
+Conçu, dirigé et testé en jeu par **martzloffeyden-hub**. Code, modèle de capteur, bancs d'essai, figures et documentation
+écrits avec **Claude** (Anthropic) dans Claude Code, en binôme de programmation IA.

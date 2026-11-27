@@ -241,6 +241,12 @@ Being explicit about what this is not:
 * Ground-truth semantic labels per point from GTA entity types
 * A KISS-ICP / LIO benchmark on the recorded sessions (motion-compensated vs raw)
 
+## Credits
+
+Designed, directed and tested in game by **[martzloffeyden-hub](https://github.com/martzloffeyden-hub)**.
+Code, sensor model, test benches, figures and documentation written with **[Claude](https://www.anthropic.com/claude)**
+(Anthropic) in Claude Code, as an AI pair-programmer.
+
 ## Legal
 
 LiDAR V is an independent, non-commercial fan project. It is not affiliated with or endorsed by Rockstar Games or Take-Two
