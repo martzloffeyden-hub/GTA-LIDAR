@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Interactive viewer for point clouds produced by LiDAR V, a physically-based LiDAR simulator for GTA V.">
+<title>LiDAR V - point cloud viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Chakra+Petch:wght@500;600&display=swap">
+<style>
+/* Layout: full-bleed instrument (cloud), control panel on the left, measurement readout at the bottom. One dark world, like LiDAR consoles. */
+:root {
+  --ink: #0a0d12;        /* cloud background */
+  --panel: #111620;      /* panels */
+  --line: #233042;       /* rules */
+  --text: #d7e1ee;
+  --muted: #7d8da3;
+  --signal: #4fd1c5;     /* accent: displayed 905 nm laser cyan */
+  --warn: #f2b84b;
+  --f-display: "Chakra Petch", "IBM Plex Sans", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body { background: var(--ink); color: var(--text); font: 14px/1.45 var(--f-body); overflow: hidden; }
+.app { position: relative; height: 100%; display: grid; grid-template-columns: 300px 1fr; }
+@media (max-width: 760px) { .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; } .side { order: 2; max-height: 45vh; } }
+.side { background: var(--panel); border-right: 1px solid var(--line); overflow-y: auto; padding-block: 18px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: 16px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+h1 { font: 600 20px/1.1 var(--f-display); letter-spacing: .04em; margin: 0; text-wrap: balance; }
+h1 small { display: block; font: 400 12px/1.4 var(--f-body); color: var(--muted); letter-spacing: 0; margin-top: 6px; }
+.label { font: 500 11px/1 var(--f-body); text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin-bottom: 8px; }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button, .btn { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; font: 500 12px var(--f-body); cursor: pointer; }
+.seg button[aria-pressed="true"] { border-color: var(--signal); color: var(--signal); background: rgba(79, 209, 197, .08); }
+.seg button:focus-visible, .btn:focus-visible, input:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.kinds { display: grid; grid-template-columns: 1fr; gap: 3px; }
+.kind { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; font-size: 12.5px; padding: 3px 4px; border-radius: 3px; cursor: pointer; user-select: none; }
+.kind:hover { background: rgba(255, 255, 255, .04); }
+.kind[data-off="true"] { opacity: .38; }
+.kind i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+.kind b { font: 400 12px var(--f-mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+input[type=range] { width: 100%; accent-color: var(--signal); }
+.drop { border: 1px dashed var(--line); border-radius: 6px; padding: 12px; font-size: 12.5px; color: var(--muted); text-align: center; }
+.drop.over { border-color: var(--signal); color: var(--signal); }
+.stage { position: relative; min-width: 0; }
+canvas.gl { display: block; width: 100%; height: 100%; }
+.hud { position: absolute; left: 14px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); display: flex; gap: 18px; flex-wrap: wrap; font: 400 12px var(--f-mono); color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
+.hud span b { color: var(--text); font-weight: 500; }
+.pick { position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(14px, env(safe-area-inset-right, 0px)); background: rgba(17, 22, 32, .92); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; font: 400 12px/1.6 var(--f-mono); min-width: 210px; }
+.pick .t { font: 500 11px var(--f-body); text-transform: uppercase; letter-spacing: .09em; color: var(--signal); margin-bottom: 4px; }
+.legend { height: 10px; border-radius: 2px; margin-top: 8px; }
+.legend-scale { display: flex; justify-content: space-between; font: 400 11px var(--f-mono); color: var(--muted); margin-top: 3px; }
+.note { font-size: 12px; color: var(--muted); }
+.status { font: 400 12px var(--f-mono); color: var(--warn); }
+canvas.hist { width: 100%; height: 54px; display: block; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="app">
+  <aside class="side" aria-label="Controls">
+    <h1>LiDAR V<small>Point clouds captured inside GTA V by the LiDAR sensor simulator. Drop any .ply from the mod's Captures folder to open it. <a href="https://github.com/martzloffeyden-hub/GTA-LIDAR" style="color:var(--signal)">Source on GitHub</a></small></h1>
+
+    <div>
+      <div class="label">Capture</div>
+      <div class="seg" id="samples"></div>
+    </div>
+
+    <div>
+      <div class="label">Colour</div>
+      <div class="seg" id="modes"></div>
+      <div class="legend" id="legend"></div>
+      <div class="legend-scale" id="legendScale"></div>
+    </div>
+
+    <div>
+      <div class="label">Echo types</div>
+      <div class="kinds" id="kinds"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" id="cleanBtn" type="button">Remove artefacts</button>
+        <button class="btn" id="allBtn" type="button">Show all</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="label">Intensity (0-100 diffuse, 101-255 retro)</div>
+      <canvas class="hist" id="hist" width="560" height="108"></canvas>
+    </div>
+
+    <div>
+      <div class="label">Point size <span id="sizeVal"></span></div>
+      <input type="range" id="size" min="1" max="8" step="0.5" value="2">
+    </div>
+
+    <div class="row">
+      <button class="btn" id="viewTop" type="button">Top view</button>
+      <button class="btn" id="viewIso" type="button">3/4 view</button>
+    </div>
+
+    <label class="drop" id="drop" for="file">Drop a .ply here, or click to choose
+      <input type="file" id="file" accept=".ply" hidden>
+    </label>
+    <div class="status" id="status" role="status"></div>
+  </aside>
+
+  <main class="stage" id="stage">
+    <canvas class="gl" id="gl" aria-label="3D point cloud, drag to orbit"></canvas>
+    <div class="pick" id="pick" hidden></div>
+    <div class="hud" id="hud"></div>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function () {
+  "use strict";
+  var KINDS = [
+    ["surface", "#c9d2dc"], ["glass", "#1af2ff"], ["foliage", "#33e640"], ["water", "#1a4dff"], ["rain", "#8cbfff"],
+    ["fog", "#bfb3d9"], ["snow", "#ffffff"], ["spray", "#4dffd9"], ["dust", "#d98c40"], ["sun", "#ffeb33"],
+    ["retro halo", "#ff40e6"], ["mixed pixel", "#ff261a"], ["ego vehicle", "#4d4d4d"], ["false alarm", "#ff8099"], ["smoke", "#8c8c8c"], ["retroreflector", "#ffff99"]
+  ];
+  var ARTEFACTS = [4, 5, 6, 7, 8, 9, 10, 11, 13, 14];   // what a filtering pipeline removes
+  var MODES = [["Reflectivity", 0], ["Height", 1], ["Range", 2], ["Channel", 3], ["Echo", 4], ["Doppler", 5]];
+
+  var canvas = document.getElementById("gl"), stage = document.getElementById("stage");
+  var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setClearColor(0x0a0d12, 1);
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(55, 1, 0.1, 5000);
+  camera.up.set(0, 0, 1);
+  var controls = new THREE.OrbitControls(camera, canvas);
+  controls.enableDamping = true; controls.dampingFactor = 0.12; controls.screenSpacePanning = true;
+
+  var turbo = "vec3 turbo(float x){x=clamp(x,0.,1.);vec4 v4=vec4(1.,x,x*x,x*x*x);vec2 v2=v4.zw*v4.z;" +
+    "return clamp(vec3(dot(v4,vec4(0.13572138,4.61539260,-42.66032258,132.13108234))+dot(v2,vec2(-152.94239396,59.28637943))," +
+    "dot(v4,vec4(0.09140261,2.19418839,4.84296658,-14.18503333))+dot(v2,vec2(4.27729857,2.82956604))," +
+    "dot(v4,vec4(0.10667330,12.64194608,-60.58204836,110.36276771))+dot(v2,vec2(-89.90310912,27.34824973))),0.,1.);}";
+  var kindTex = new Float32Array(16 * 4), kindOn = new Float32Array(16);
+  KINDS.forEach(function (k, i) { var c = new THREE.Color(k[1]); kindTex[i * 4] = c.r; kindTex[i * 4 + 1] = c.g; kindTex[i * 4 + 2] = c.b; kindTex[i * 4 + 3] = 1; kindOn[i] = 1; });
+  var uniforms = {
+    mode: { value: 0 }, size: { value: 2 }, zLo: { value: -2 }, zHi: { value: 12 }, rMax: { value: 100 }, vMax: { value: 15 },
+    kindColors: { value: [] }, kindOn: { value: Array.prototype.slice.call(kindOn) }, pix: { value: renderer.getPixelRatio() }
+  };
+  for (var i = 0; i < 16; i++) uniforms.kindColors.value.push(new THREE.Vector3(kindTex[i * 4], kindTex[i * 4 + 1], kindTex[i * 4 + 2]));
+  var material = new THREE.ShaderMaterial({
+    uniforms: uniforms,
+    vertexShader:
+      "attribute float inten; attribute float ring; attribute float kind; attribute float range; attribute float vel;" +
+      "uniform int mode; uniform float size; uniform float zLo; uniform float zHi; uniform float rMax; uniform float vMax; uniform float pix;" +
+      "uniform vec3 kindColors[16]; uniform float kindOn[16]; varying vec3 vCol;" + turbo +
+      "vec3 hue(float h){h=fract(h)*6.;return clamp(vec3(abs(h-3.)-1.,2.-abs(h-2.),2.-abs(h-4.)),0.,1.);}" +
+      "void main(){int k=int(kind+0.5); float on=0.; vec3 kc=vec3(1.);" +
+      "for(int i=0;i<16;i++){ if(i==k){ on=kindOn[i]; kc=kindColors[i]; } }" +
+      "if(on<0.5){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; return; }" +
+      "float fi = inten<=100. ? 0.8*sqrt(inten/100.) : 0.8+(inten-100.)/775.;" +
+      "if(mode==0) vCol=turbo(fi); else if(mode==1) vCol=turbo((position.z-zLo)/(zHi-zLo)); else if(mode==2) vCol=turbo(range/rMax);" +
+      "else if(mode==3) vCol=hue(ring*0.618034); else if(mode==4) vCol=k==0? mix(vec3(.35,.38,.42),vec3(1.),clamp(fi,0.,1.)) : kc;" +
+      "else { float v=clamp(vel/vMax,-1.,1.); vCol = v<0. ? mix(vec3(.85),vec3(.1,.35,1.),-v) : mix(vec3(.85),vec3(1.,.15,.1),v); }" +
+      "vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=size*pix; }",
+    fragmentShader: "varying vec3 vCol; void main(){ vec2 d=gl_PointCoord-0.5; if(dot(d,d)>0.25) discard; gl_FragColor=vec4(vCol,1.); }"
+  });
+
+  var points = null, data = null;
+  var statusEl = document.getElementById("status");
+
+  function parsePly(buf) {
+    var bytes = new Uint8Array(buf), head = "", end = -1;
+    for (var i = 0; i < Math.min(bytes.length, 8192); i++) {
+      head += String.fromCharCode(bytes[i]);
+      if (head.endsWith("end_header\n")) { end = i + 1; break; }
+    }
+    if (end < 0) throw new Error("En-tete PLY introuvable");
+    if (head.indexOf("binary_little_endian") < 0) throw new Error("Only binary little-endian PLY files are supported");
+    var n = 0, props = [], inVertex = false, comment = "";
+    head.split("\n").forEach(function (l) {
+      var t = l.trim().split(/\s+/);
+      if (t[0] === "element") { inVertex = t[1] === "vertex"; if (inVertex) n = parseInt(t[2], 10); }
+      else if (t[0] === "property" && inVertex) props.push({ type: t[1], name: t[2] });
+      else if (t[0] === "comment") comment += l.slice(8) + " ";
+    });
+    var sizes = { float: 4, float32: 4, uchar: 1, uint8: 1, char: 1, int8: 1, ushort: 2, uint16: 2, short: 2, int16: 2, int: 4, int32: 4, uint: 4, uint32: 4, double: 8, float64: 8 };
+    var off = 0, layout = {};
+    props.forEach(function (p) { layout[p.name] = { o: off, t: p.type }; off += sizes[p.type] || 4; });
+    var stride = off, dv = new DataView(buf, end);
+    function rd(name, i) {
+      var L = layout[name]; if (!L) return 0; var o = i * stride + L.o;
+      switch (L.t) { case "float": case "float32": return dv.getFloat32(o, true); case "uchar": case "uint8": return dv.getUint8(o);
+        case "ushort": case "uint16": return dv.getUint16(o, true); case "double": case "float64": return dv.getFloat64(o, true); default: return dv.getFloat32(o, true); }
+    }
+    var pos = new Float32Array(n * 3), inten = new Float32Array(n), ring = new Float32Array(n), kind = new Float32Array(n), range = new Float32Array(n), vel = new Float32Array(n);
+    for (var j = 0; j < n; j++) {
+      pos[j * 3] = rd("x", j); pos[j * 3 + 1] = rd("y", j); pos[j * 3 + 2] = rd("z", j);
+      inten[j] = rd("intensity", j); ring[j] = rd("ring", j); kind[j] = rd("kind", j); range[j] = rd("range", j); vel[j] = rd("velocity", j);
+    }
+    return { n: n, pos: pos, inten: inten, ring: ring, kind: kind, range: range, vel: vel, comment: comment.trim(), hasKind: !!layout.kind };
+  }
+
+  function load(buf, name) {
+    var d;
+    try { d = parsePly(buf); } catch (e) { statusEl.textContent = "Cannot read " + name + ": " + e.message; return; }
+    data = d; data.name = name;
+    if (points) { scene.remove(points); points.geometry.dispose(); }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(d.pos, 3));
+    g.setAttribute("inten", new THREE.BufferAttribute(d.inten, 1));
+    g.setAttribute("ring", new THREE.BufferAttribute(d.ring, 1));
+    g.setAttribute("kind", new THREE.BufferAttribute(d.kind, 1));
+    g.setAttribute("range", new THREE.BufferAttribute(d.range, 1));
+    g.setAttribute("vel", new THREE.BufferAttribute(d.vel, 1));
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    points = new THREE.Points(g, material);
+    scene.add(points);
+    var zs = Array.prototype.slice.call(d.pos.filter(function (_, i) { return i % 3 === 2 && i % 30 === 2; })).sort(function (a, b) { return a - b; });
+    uniforms.zLo.value = zs.length ? zs[Math.floor(zs.length * 0.03)] : -2; uniforms.zHi.value = zs.length ? zs[Math.floor(zs.length * 0.97)] : 10;
+    var rs = Array.prototype.slice.call(d.range.filter(function (_, i) { return i % 10 === 0; })).sort(function (a, b) { return a - b; });
+    uniforms.rMax.value = rs.length ? Math.max(5, rs[Math.floor(rs.length * 0.97)]) : 100;
+    // cadrage robuste : centiles 2-98 % (quelques fausses alarmes lointaines ne doivent pas dezoomer la vue)
+    function pct(axis) {
+      var v = [];
+      for (var i = axis; i < d.pos.length; i += 3 * Math.max(1, Math.floor(d.n / 20000))) v.push(d.pos[i]);
+      v.sort(function (a, b) { return a - b; });
+      return [v[Math.floor(v.length * 0.02)] || 0, v[Math.floor(v.length * 0.98)] || 0];
+    }
+    var px = pct(0), py = pct(1), pz = pct(2);
+    data.center = new THREE.Vector3((px[0] + px[1]) / 2, (py[0] + py[1]) / 2, (pz[0] + pz[1]) / 2);
+    data.radius = Math.max(5, 0.5 * Math.hypot(px[1] - px[0], py[1] - py[0], pz[1] - pz[0]));
+    statusEl.textContent = "";
+    buildKinds(); drawHist(); fit("iso"); hud(); legend();
+  }
+
+  function buildKinds() {
+    var counts = new Array(16).fill(0);
+    for (var i = 0; i < data.n; i++) counts[data.kind[i] | 0]++;
+    var box = document.getElementById("kinds"); box.innerHTML = "";
+    KINDS.forEach(function (k, i) {
+      if (!counts[i]) return;
+      var el = document.createElement("div"); el.className = "kind"; el.tabIndex = 0; el.setAttribute("role", "switch");
+      el.innerHTML = '<i style="background:' + k[1] + '"></i><span>' + k[0] + "</span><b>" + counts[i].toLocaleString("en-US") + "</b>";
+      function sync() { el.dataset.off = uniforms.kindOn.value[i] < 0.5 ? "true" : "false"; el.setAttribute("aria-checked", uniforms.kindOn.value[i] > 0.5); }
+      el.onclick = function () { uniforms.kindOn.value[i] = uniforms.kindOn.value[i] > 0.5 ? 0 : 1; sync(); hud(); };
+      el.onkeydown = function (e) { if (e.key === " " || e.key === "Enter") { e.preventDefault(); el.onclick(); } };
+      sync(); box.appendChild(el);
+    });
+  }
+
+  function drawHist() {
+    var c = document.getElementById("hist"), x = c.getContext("2d"), h = new Array(256).fill(0), max = 1;
+    for (var i = 0; i < data.n; i++) h[Math.min(255, data.inten[i] | 0)]++;
+    for (var j = 0; j < 256; j++) max = Math.max(max, h[j]);
+    x.clearRect(0, 0, c.width, c.height);
+    x.fillStyle = "#233042"; x.fillRect(Math.round(101 / 256 * c.width), 0, 1, c.height);
+    for (var k = 0; k < 256; k++) {
+      var v = Math.log(1 + h[k]) / Math.log(1 + max), bw = c.width / 256;
+      x.fillStyle = k > 100 ? "#f2b84b" : "#4fd1c5";
+      x.fillRect(k * bw, c.height - v * (c.height - 4), Math.max(1, bw - 0.5), v * (c.height - 4));
+    }
+  }
+
+  function legend() {
+    var m = uniforms.mode.value, el = document.getElementById("legend"), sc = document.getElementById("legendScale");
+    var turboCss = "linear-gradient(90deg,#30123b,#4662d7,#36aaf9,#1ae4b6,#72fe5e,#c8ef34,#faba39,#f66b19,#ca2a04,#7a0403)";
+    if (m === 0) { el.style.background = turboCss; sc.innerHTML = "<span>0</span><span>50 %</span><span>100 %</span><span>retro</span>"; }
+    else if (m === 1) { el.style.background = turboCss; sc.innerHTML = "<span>" + uniforms.zLo.value.toFixed(1) + " m</span><span>" + uniforms.zHi.value.toFixed(1) + " m</span>"; }
+    else if (m === 2) { el.style.background = turboCss; sc.innerHTML = "<span>0 m</span><span>" + uniforms.rMax.value.toFixed(0) + " m</span>"; }
+    else if (m === 5) { el.style.background = "linear-gradient(90deg,#1a59ff,#d9d9d9,#ff261a)"; sc.innerHTML = "<span>-15 m/s</span><span>0</span><span>+15 m/s</span>"; }
+    else { el.style.background = "transparent"; sc.innerHTML = ""; }
+  }
+
+  var modesEl = document.getElementById("modes");
+  MODES.forEach(function (m) {
+    var b = document.createElement("button"); b.type = "button"; b.textContent = m[0]; b.setAttribute("aria-pressed", m[1] === 0);
+    b.onclick = function () { uniforms.mode.value = m[1]; Array.prototype.forEach.call(modesEl.children, function (c) { c.setAttribute("aria-pressed", c === b); }); legend(); };
+    modesEl.appendChild(b);
+  });
+  document.getElementById("cleanBtn").onclick = function () { ARTEFACTS.forEach(function (k) { uniforms.kindOn.value[k] = 0; }); buildKinds(); hud(); };
+  document.getElementById("allBtn").onclick = function () { for (var k = 0; k < 16; k++) uniforms.kindOn.value[k] = 1; buildKinds(); hud(); };
+  var sizeIn = document.getElementById("size");
+  function setSize() { uniforms.size.value = parseFloat(sizeIn.value); document.getElementById("sizeVal").textContent = "(" + sizeIn.value + " px)"; }
+  sizeIn.oninput = setSize; setSize();
+
+  function fit(kind) {
+    if (!points) return;
+    var c = data.center, r = data.radius;
+    controls.target.copy(c);
+    if (kind === "top") camera.position.set(c.x, c.y - 0.001, c.z + r * 2.2);
+    else camera.position.set(c.x - r * 1.1, c.y - r * 1.3, c.z + r * 0.8);
+    camera.near = Math.max(0.05, r / 2000); camera.far = r * 40; camera.updateProjectionMatrix();
+    controls.update();
+  }
+  document.getElementById("viewTop").onclick = function () { fit("top"); };
+  document.getElementById("viewIso").onclick = function () { fit("iso"); };
+
+  function hud() {
+    if (!data) return;
+    var shown = 0; for (var i = 0; i < data.n; i++) if (uniforms.kindOn.value[data.kind[i] | 0] > 0.5) shown++;
+    var bb = points.geometry.boundingBox, sx = bb.max.x - bb.min.x, sy = bb.max.y - bb.min.y, sz = bb.max.z - bb.min.z;
+    document.getElementById("hud").innerHTML =
+      "<span>file <b>" + data.name + "</b></span><span>points <b>" + shown.toLocaleString("en-US") + "</b> / " + data.n.toLocaleString("en-US") + "</span>" +
+      "<span>extent <b>" + sx.toFixed(0) + " x " + sy.toFixed(0) + " x " + sz.toFixed(0) + " m</b></span>" + (data.comment ? "<span>" + data.comment.replace(/</g, "&lt;") + "</span>" : "");
+  }
+
+  // inspection d'un point (clic)
+  var ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), down = null;
+  canvas.addEventListener("pointerdown", function (e) { down = [e.clientX, e.clientY]; });
+  canvas.addEventListener("pointerup", function (e) {
+    if (!down || !points || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    var r = canvas.getBoundingClientRect();
+    mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    ray.params.Points.threshold = Math.max(0.05, camera.position.distanceTo(controls.target) / 300);
+    var hits = ray.intersectObject(points).filter(function (h) { return uniforms.kindOn.value[data.kind[h.index] | 0] > 0.5; });
+    var box = document.getElementById("pick");
+    if (!hits.length) { box.hidden = true; return; }
+    var i = hits[0].index, it = data.inten[i];
+    box.innerHTML = '<div class="t">Point ' + i.toLocaleString("en-US") + "</div>" +
+      "x y z " + data.pos[i * 3].toFixed(3) + " " + data.pos[i * 3 + 1].toFixed(3) + " " + data.pos[i * 3 + 2].toFixed(3) + " m<br>" +
+      "range " + data.range[i].toFixed(3) +  " m<br>intensity " + it + (it > 100 ? " (retroreflector)" : " (" + it + " % diffuse)") + "<br>" +
+      "channel " + data.ring[i] + " &middot; echo " + KINDS[data.kind[i] | 0][0] + (Math.abs(data.vel[i]) > 1e-3 ? "<br>radial velocity " + data.vel[i].toFixed(2) + " m/s" : "");
+    box.hidden = false;
+  });
+
+  // fichiers
+  var drop = document.getElementById("drop");
+  function readFile(f) { statusEl.textContent = "Reading " + f.name + "..."; f.arrayBuffer().then(function (b) { load(b, f.name); }); }
+  document.getElementById("file").onchange = function (e) { if (e.target.files[0]) readFile(e.target.files[0]); };
+  ["dragenter", "dragover"].forEach(function (t) { stage.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); drop.addEventListener(t, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
+  ["dragleave", "drop"].forEach(function (t) { drop.addEventListener(t, function () { drop.classList.remove("over"); }); });
+  function onDrop(e) { e.preventDefault(); drop.classList.remove("over"); var f = e.dataTransfer.files[0]; if (f) readFile(f); }
+  stage.addEventListener("drop", onDrop); drop.addEventListener("drop", onDrop);
+
+  function resize() {
+    var w = stage.clientWidth, h = stage.clientHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+  }
+  window.addEventListener("resize", resize); resize();
+  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+
+  // real in-game captures published with the page (samples.json: [{file, label}])
+  var samplesEl = document.getElementById("samples");
+  function openSample(sm, btn) {
+    statusEl.textContent = "Loading " + sm.label + "...";
+    Array.prototype.forEach.call(samplesEl.children, function (c) { c.setAttribute("aria-pressed", c === btn); });
+    fetch(sm.file).then(function (r) { if (!r.ok) throw new Error(r.status); return sm.b64 ? r.text() : r.arrayBuffer(); })
+      .then(function (b) {
+        if (sm.b64) { var bin = atob(b.trim()), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); b = u.buffer; }
+        load(b, sm.file.replace(".b64.txt", ""));
+      })
+      .catch(function () { statusEl.textContent = "Capture not found: " + sm.file; });
+  }
+  fetch("samples.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(function (list) {
+      list.forEach(function (sm, i) {
+        var b = document.createElement("button"); b.type = "button"; b.textContent = sm.label;
+        b.onclick = function () { openSample(sm, b); };
+        samplesEl.appendChild(b);
+        if (i === 0) openSample(sm, b);
+      });
+    })
+    .catch(function () { samplesEl.parentNode.hidden = true; statusEl.textContent = "Drop a .ply from scripts\\LidarV\\Captures."; });
+})();
+</script>

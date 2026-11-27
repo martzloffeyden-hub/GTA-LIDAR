@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use LiDAR V or its data in your work, please cite it as below."
+title: "LiDAR V: physically-based simulation of industrial LiDAR sensors in GTA V"
+type: software
+authors:
+  - alias: martzloffeyden-hub
+repository-code: "https://github.com/martzloffeyden-hub/GTA-LIDAR"
+url: "https://martzloffeyden-hub.github.io/GTA-LIDAR/"
+license: MIT
+version: 1.0.0
+date-released: 2026-11-27
+keywords:
+  - lidar
+  - sensor simulation
+  - point cloud
+  - gta v
+  - autonomous driving
+  - direct3d 11

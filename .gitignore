@@ -1,0 +1,9 @@
+build/
+captures_saved/
+*.exe
+*.dll
+*.native
+*.pdb
+__pycache__/
+*.csv
+Thumbs.db
