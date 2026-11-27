@@ -61,7 +61,13 @@ by *Echo type* · hit *Record*, then drop the `.ply` into the [web viewer](https
 > [!TIP]
 > **Playing GTA V Enhanced?** You already own Legacy too: Rockstar gives every PC owner of GTA V, including new Enhanced buyers,
 > both editions. Launch **Grand Theft Auto V Legacy** from Steam, Epic or the Rockstar Launcher - it is where the script-mod
-> ecosystem (ScriptHookVDotNet, LSPDFR...) lives. Native Enhanced (DirectX 12) support is on the roadmap.
+> ecosystem (ScriptHookVDotNet, LSPDFR...) lives.
+>
+> **Want to run it on Enhanced itself?** An [experimental DirectX 12 build](https://github.com/martzloffeyden-hub/GTA-LIDAR/releases/tag/v1.2.0-enhanced-exp.1)
+> exists. It passes every check that can run without the game, but nobody has run it in Enhanced yet:
+> **[testers wanted](docs/ENHANCED_TESTING.md)** (10-minute protocol, built-in diagnostic report).
+>
+> The release also brings a **diagnostic report** (Ctrl+Alt+O > *Diagnostic report*) that collects everything a bug report needs.
 
 Troubleshooting and uninstall: [`docs/INSTALL.txt`](docs/INSTALL.txt) (also inside the zip). The old SHVDN 3.6.0 stable build is not
 supported; the mod tells you in game if SHVDN is too old.
@@ -230,7 +236,7 @@ Being explicit about what this is not:
 ## Roadmap
 
 * English bench output and code comments
-* Native GTA V Enhanced support: DirectX 12 renderer through D3D11On12 (ScriptHookV and ScriptHookVDotNet Enhanced already expose the rest)
+* GTA V Enhanced: validate the [experimental DirectX 12 build](docs/ENHANCED_TESTING.md) in game, then merge it into the stable release
 * Packed session container (one indexed file instead of 46k PCDs) and ROS 2 bag export
 * Ground-truth semantic labels per point from GTA entity types
 * A KISS-ICP / LIO benchmark on the recorded sessions (motion-compensated vs raw)
