@@ -119,7 +119,7 @@ namespace LidarV
         public static SensorProfile Vlp16()
         {
             SensorProfile p = new SensorProfile();
-            p.Id = "VLP16"; p.Name = "Velodyne VLP-16 (Puck)"; p.Note = "16 canaux +-15 deg, 903 nm, 18,08 kHz, double retour";
+            p.Id = "VLP16"; p.Name = "Velodyne VLP-16 (Puck)"; p.Note = "16 channels +-15 deg, 903 nm, 18.08 kHz, dual return";
             p.Pattern = PatternKind.Spinning;
             p.Elev = new float[] { -15, 1, -13, 3, -11, 5, -9, 7, -7, 9, -5, 11, -3, 13, -1, 15 };
             p.AzOff = new float[16];
@@ -134,7 +134,7 @@ namespace LidarV
         public static SensorProfile Hdl32()
         {
             SensorProfile p = new SensorProfile();
-            p.Id = "HDL32"; p.Name = "Velodyne HDL-32E"; p.Note = "32 canaux -30,67/+10,67 deg, 903 nm, double retour";
+            p.Id = "HDL32"; p.Name = "Velodyne HDL-32E"; p.Note = "32 channels -30.67/+10.67 deg, 903 nm, dual return";
             p.Pattern = PatternKind.Spinning;
             p.Elev = new float[] { -30.67f, -9.33f, -29.33f, -8.00f, -28.00f, -6.67f, -26.67f, -5.33f, -25.33f, -4.00f, -24.00f, -2.67f, -22.67f, -1.33f, -21.33f, 0.00f,
                 -20.00f, 1.33f, -18.67f, 2.67f, -17.33f, 4.00f, -16.00f, 5.33f, -14.67f, 6.67f, -13.33f, 8.00f, -12.00f, 9.33f, -10.67f, 10.67f };
@@ -150,7 +150,7 @@ namespace LidarV
         public static SensorProfile Hdl64()
         {
             SensorProfile p = new SensorProfile();
-            p.Id = "HDL64"; p.Name = "Velodyne HDL-64E S2 (type KITTI)"; p.Note = "64 canaux +2/-24,8 deg, deux blocs, corrections azimutales par laser";
+            p.Id = "HDL64"; p.Name = "Velodyne HDL-64E S2 (KITTI-style)"; p.Note = "64 channels +2/-24.8 deg, two blocks, per-laser azimuth corrections";
             p.Pattern = PatternKind.Spinning;
             p.Elev = Fill(64, i => i < 32 ? 2.0f - i * (10.333f / 31f) : -8.83f - (i - 32) * (15.5f / 31f));
             // corrections de rotation simulees (les vrais fichiers d'etalonnage donnent ~+-8 deg par groupe de lasers)
@@ -166,7 +166,7 @@ namespace LidarV
         public static SensorProfile Os1()
         {
             SensorProfile p = new SensorProfile();
-            p.Id = "OS1"; p.Name = "Ouster OS1-128 (Rev 7)"; p.Note = "128 canaux +-22,5 deg, 865 nm, colonnes decalees, 90 m @10 % sous 100 klx";
+            p.Id = "OS1"; p.Name = "Ouster OS1-128 (Rev 7)"; p.Note = "128 channels +-22.5 deg, 865 nm, staggered columns, 90 m @10 % under 100 klx";
             p.Pattern = PatternKind.Spinning;
             p.Elev = Fill(128, i => 22.5f - i * (45f / 127f));
             float[] stag = { 4.2f, 1.4f, -1.4f, -4.2f };
@@ -183,7 +183,7 @@ namespace LidarV
         public static SensorProfile Mid40()
         {
             SensorProfile p = new SensorProfile();
-            p.Id = "MID40"; p.Name = "Livox Mid-40 (rosace non repetitive)"; p.Note = "disque 38,4 deg, prismes de Risley, 100 000 pts/s, 90 m @10 % sous 100 klx";
+            p.Id = "MID40"; p.Name = "Livox Mid-40 (non-repetitive rosette)"; p.Note = "38.4 deg disk, Risley prisms, 100,000 pts/s, 90 m @10 % under 100 klx";
             p.Pattern = PatternKind.Rosette;
             p.Elev = new float[] { 0f }; p.AzOff = new float[1]; p.FireUs = new float[1];
             p.WavelengthNm = 905f; p.R10 = 90f; p.AmbientRefKlx = 100f; p.MinRange = 1.0f; p.MaxRange = 260f;
@@ -195,7 +195,7 @@ namespace LidarV
         public static SensorProfile Fmcw()
         {
             SensorProfile p = new SensorProfile();
-            p.Id = "FMCW"; p.Name = "LiDAR 4D FMCW 1550 nm (type Aeries)"; p.Note = "detection coherente : vitesse radiale par point, insensible au soleil";
+            p.Id = "FMCW"; p.Name = "FMCW 4D LiDAR 1550 nm (Aeries-style)"; p.Note = "coherent detection: radial velocity per point, immune to sunlight";
             p.Pattern = PatternKind.Raster;
             p.Elev = new float[] { 0f }; p.AzOff = new float[1]; p.FireUs = new float[1];
             p.RasterH = 120f; p.RasterV = 30f; p.RasterRows = 64; p.RasterCols = 768; p.RotHz = 10f;
@@ -209,7 +209,7 @@ namespace LidarV
         public static SensorProfile Tls()
         {
             SensorProfile p = new SensorProfile();
-            p.Id = "TLS"; p.Name = "Scanner terrestre sur trepied (type RTC360)"; p.Note = "dome 360 x 300 deg, 1550 nm, 2 M pts/s, precision millimetrique";
+            p.Id = "TLS"; p.Name = "Terrestrial laser scanner on tripod (RTC360-style)"; p.Note = "360 x 300 deg dome, 1550 nm, 2 M pts/s, millimetre accuracy";
             p.Pattern = PatternKind.Dome;
             p.Elev = new float[] { 0f }; p.AzOff = new float[1]; p.FireUs = new float[1];
             p.WavelengthNm = 1550f; p.R10 = 70f; p.MinRange = 0.5f; p.MaxRange = 130f;

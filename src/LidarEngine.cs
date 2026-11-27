@@ -110,7 +110,7 @@ namespace LidarV
         {
             if (core != null) return true;
             string src = Path.GetFullPath(@"scripts\LidarV\LidarCore.native");
-            if (!File.Exists(src)) { Log("LidarCore.native absent : " + src); return false; }
+            if (!File.Exists(src)) { Log("LidarCore.native missing: " + src); return false; }
             byte[] bytes = File.ReadAllBytes(src);
             string hash;
             using (System.Security.Cryptography.SHA1 sha = System.Security.Cryptography.SHA1.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes), 0, 4).Replace("-", "");
@@ -159,8 +159,8 @@ namespace LidarV
                             retroModels.Add(Physics.Joaat(n));
                     }
             }
-            catch (Exception e) { Log("ObjectList.ini illisible : " + e.Message); }
-            Log("Modeles retroreflechissants : " + retroModels.Count);
+            catch (Exception e) { Log("ObjectList.ini unreadable: " + e.Message); }
+            Log("Retro-reflective models: " + retroModels.Count);
         }
 
         private void SetupSensor(SensorProfile p)
@@ -176,7 +176,7 @@ namespace LidarV
             phys.SetWeather(weather);
             SetupPanel();
             if (puck != null) { DeletePuck(); mountVeh = null; }
-            Log("Capteur : " + p.Name + " (" + p.Note + ")");
+            Log("Sensor: " + p.Name + " (" + p.Note + ")");
         }
 
         // ---------------------------------------------------------------- monture du capteur

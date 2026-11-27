@@ -21,7 +21,7 @@ namespace LidarV
     public sealed partial class LidarScript : Script
     {
         private const string IniPath = @"scripts\LidarV.ini", LogPath = @"scripts\LidarV.log";
-        private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+        private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("en-US");   // UI number format
 
         // ---------------------------------------------------------------- reglages (LidarV.ini)
         private Keys keyToggle = Keys.Control | Keys.Alt | Keys.I, keyMenu = Keys.Control | Keys.Alt | Keys.O, keySnap = Keys.Control | Keys.Alt | Keys.U;
@@ -51,15 +51,15 @@ namespace LidarV
         private NativeItem itRecord, itSnap, itTls, itClear;
         private HudTexture hudTex;
 
-        private static readonly string[] ViewNames = { "Superposition", "Vue capteur", "Masque" };
-        private static readonly string[] ColorNames = { "Reflectivite (intensite)", "Hauteur", "Distance", "Canal (anneau)", "Type d'echo", "Doppler (FMCW)", "Materiau", "Phosphore" };
-        private static readonly string[] ModeNames = { "Le plus fort", "Dernier", "Premier", "Double (fort + dernier)" };
+        private static readonly string[] ViewNames = { "Overlay", "Sensor view", "Mask" };
+        private static readonly string[] ColorNames = { "Reflectivity (intensity)", "Height", "Range", "Channel (ring)", "Echo type", "Doppler (FMCW)", "Material", "Phosphor" };
+        private static readonly string[] ModeNames = { "Strongest", "Last", "First", "Dual (strongest + last)" };
         private static readonly float[] DecayValues = { 0.1f, 0.25f, 0.5f, 1f, 2f, 5f, 1e9f };
-        private static readonly string[] DecayNames = { "0,1 s", "0,25 s", "0,5 s", "1 s", "2 s", "5 s", "Cartographie (infini)" };
+        private static readonly string[] DecayNames = { "0.1 s", "0.25 s", "0.5 s", "1 s", "2 s", "5 s", "Mapping (infinite)" };
         private static readonly string[] SizeNames = { "1", "2", "3", "4", "6" };
-        private static readonly string[] BudgetNames = { "2 ms / image", "4 ms / image", "8 ms / image", "16 ms / image (qualite max)" };
+        private static readonly string[] BudgetNames = { "2 ms / frame", "4 ms / frame", "8 ms / frame", "16 ms / frame (max quality)" };
         private static readonly float[] BudgetValues = { 2f, 4f, 8f, 16f };
-        private static readonly string[] TlsNames = { "1 deg", "0,5 deg", "0,36 deg", "0,2 deg" };
+        private static readonly string[] TlsNames = { "1 deg", "0.5 deg", "0.36 deg", "0.2 deg" };
         private static readonly float[] TlsValues = { 1f, 0.5f, 0.36f, 0.2f };
 
         public LidarScript()
@@ -70,7 +70,9 @@ namespace LidarV
             Tick += OnTick;
             KeyDown += OnKeyDown;
             Aborted += OnAborted;
-            Log("Demarre. Activer " + keyToggle + ", menu " + keyMenu + ", capture " + keySnap);
+            Log("Started. Toggle " + keyToggle + ", menu " + keyMenu + ", snapshot " + keySnap);
+            try { shvdnOk = ShvdnSupported(); } catch (Exception) { shvdnOk = false; }   // JIT may throw at the call site
+            if (!shvdnOk) Log("ScriptHookVDotNet too old: SHVDN.ScriptDomain.ExecuteTaskWithGameThreadTlsContext is missing. Install a v3.7.0 nightly (>= 188).");
         }
 
         private void ReadConfig()
@@ -117,7 +119,7 @@ namespace LidarV
                 captureDir = c.GetValue("Capture", "Dossier", captureDir);
                 autoTest = c.GetValue("TestAuto", "Actif", false);
             }
-            catch (Exception e) { Log("INI illisible, valeurs par defaut : " + e.Message); }
+            catch (Exception e) { Log("Unreadable INI, using defaults: " + e.Message); }
         }
 
         private static int Clamp(int v, int a, int b) { return v < a ? a : v > b ? b : v; }
@@ -128,37 +130,37 @@ namespace LidarV
             string raw = c.GetValue(section, name, "");
             if (string.IsNullOrEmpty(raw)) return fallback;
             try { return (Keys)Enum.Parse(typeof(Keys), raw.Replace("+", ",").Replace("Ctrl", "Control"), true); }
-            catch { Log("Touche invalide " + name + " = " + raw); return fallback; }
+            catch { Log("Invalid key " + name + " = " + raw); return fallback; }
         }
 
         // ---------------------------------------------------------------- menu
         private void BuildMenu()
         {
-            menu = new NativeMenu("LiDAR V", "Simulateur de capteur");
+            menu = new NativeMenu("LiDAR V", "LiDAR sensor simulator");
             string[] names = new string[Profiles.All.Length];
             for (int i = 0; i < names.Length; i++) names[i] = Profiles.All[i].Name;
-            liSensor = new NativeListItem<string>("Capteur", names);
+            liSensor = new NativeListItem<string>("Sensor", names);
             liSensor.SelectedIndex = Math.Max(0, Array.IndexOf(names, Profiles.ById(sensorId).Name));
-            liView = new NativeListItem<string>("Affichage", ViewNames); liView.SelectedIndex = viewMode;
-            liColor = new NativeListItem<string>("Couleurs", ColorNames); liColor.SelectedIndex = colorMode;
-            liMode = new NativeListItem<string>("Mode de retour", ModeNames); liMode.SelectedIndex = (int)returnMode;
-            liDecay = new NativeListItem<string>("Remanence", DecayNames); liDecay.SelectedIndex = NearestDecay(decay);
-            liSize = new NativeListItem<string>("Taille des points", SizeNames); liSize.SelectedIndex = Math.Max(0, Array.IndexOf(SizeNames, ((int)pointPx).ToString()));
-            liBudget = new NativeListItem<string>("Temps de calcul par image", "Chaque tir est une vraie sonde de collision GTA (~30-80 us) : plus de temps = nuage plus dense, IPS plus bas.", BudgetNames);
+            liView = new NativeListItem<string>("View", ViewNames); liView.SelectedIndex = viewMode;
+            liColor = new NativeListItem<string>("Colours", ColorNames); liColor.SelectedIndex = colorMode;
+            liMode = new NativeListItem<string>("Return mode", ModeNames); liMode.SelectedIndex = (int)returnMode;
+            liDecay = new NativeListItem<string>("Persistence", DecayNames); liDecay.SelectedIndex = NearestDecay(decay);
+            liSize = new NativeListItem<string>("Point size", SizeNames); liSize.SelectedIndex = Math.Max(0, Array.IndexOf(SizeNames, ((int)pointPx).ToString()));
+            liBudget = new NativeListItem<string>("Compute time per frame", "Every shot is a real GTA collision probe (~30-80 us): more time = denser cloud, lower FPS.", BudgetNames);
             { int bi = 0; for (int i = 1; i < BudgetValues.Length; i++) if (Math.Abs(BudgetValues[i] - budgetMs) < Math.Abs(BudgetValues[bi] - budgetMs)) bi = i; liBudget.SelectedIndex = bi; }
-            cbDeskew = new NativeCheckboxItem("Compensation de mouvement (IMU)", "Sans : chaque balayage est pose sur la pose de FIN (distorsion reelle d'un capteur qui roule).", deskew);
-            cbPanel = new NativeCheckboxItem("Image de distance", "Image brute canal x azimut, comme Ouster Studio / VeloView.", panelOn);
-            cbWeather = new NativeCheckboxItem("Meteo (attenuation, gouttes, brouillard, projections)", weatherOn);
-            cbSun = new NativeCheckboxItem("Soleil (bruit de fond, eblouissement)", sunOn);
-            cbEdges = new NativeCheckboxItem("Pixels mixtes (empreinte du faisceau)", edgesOn);
-            cbBloom = new NativeCheckboxItem("Halo des retroreflecteurs", bloomOn);
-            cbEgo = new NativeCheckboxItem("Afficher les points du porteur", showEgo);
-            cbFoliage = new NativeCheckboxItem("Feuillage detaille (couteux)", "Ajoute les volumes de vegetation de GTA aux sondes : feuillage plus fidele, environ 2 fois moins de tirs par image.", (probeFlags & 256) != 0);
-            itRecord = new NativeItem("Enregistrer", "PCD par balayage (repere capteur) + trajectoire TUM + carte PLY. Dossier : " + captureDir);
-            itSnap = new NativeItem("Capture instantanee (PLY)", "Le nuage visible, en repere monde.");
-            liTls = new NativeListItem<string>("Scanner terrestre : resolution", TlsNames); liTls.SelectedIndex = Math.Max(0, Array.IndexOf(TlsValues, tlsRes));
-            itTls = new NativeItem("Scanner terrestre : lancer une station", "A pied. Trepied pose devant toi, dome 360 x 145 deg, export PLY a la fin.");
-            itClear = new NativeItem("Effacer le nuage");
+            cbDeskew = new NativeCheckboxItem("Motion compensation (IMU)", "Off: each sweep is placed with its END pose (real distortion of a moving sensor).", deskew);
+            cbPanel = new NativeCheckboxItem("Range image", "Raw channel x azimuth image, like Ouster Studio / VeloView.", panelOn);
+            cbWeather = new NativeCheckboxItem("Weather (attenuation, drops, fog, spray)", weatherOn);
+            cbSun = new NativeCheckboxItem("Sun (background noise, dazzle)", sunOn);
+            cbEdges = new NativeCheckboxItem("Mixed pixels (beam footprint)", edgesOn);
+            cbBloom = new NativeCheckboxItem("Retro-reflector blooming", bloomOn);
+            cbEgo = new NativeCheckboxItem("Show ego-vehicle points", showEgo);
+            cbFoliage = new NativeCheckboxItem("Detailed foliage (expensive)", "Adds GTA vegetation volumes to the probes: more faithful foliage, about half the shots per frame.", (probeFlags & 256) != 0);
+            itRecord = new NativeItem("Record", "PCD per sweep (sensor frame) + TUM trajectory + PLY map. Folder: " + captureDir);
+            itSnap = new NativeItem("Snapshot (PLY)", "The visible cloud, in world frame.");
+            liTls = new NativeListItem<string>("Terrestrial scanner: resolution", TlsNames); liTls.SelectedIndex = Math.Max(0, Array.IndexOf(TlsValues, tlsRes));
+            itTls = new NativeItem("Terrestrial scanner: start a station", "On foot. Tripod placed in front of you, 360 x 145 deg dome, PLY export at the end.");
+            itClear = new NativeItem("Clear the cloud");
             foreach (NativeItem it in new NativeItem[] { liSensor, liView, liColor, liMode, liDecay, cbDeskew, liSize, cbPanel, cbWeather, cbSun, cbEdges, cbBloom, cbEgo, cbFoliage, liBudget, itRecord, itSnap, liTls, itTls, itClear })
                 menu.Add(it);
             pool.Add(menu);
@@ -200,20 +202,30 @@ namespace LidarV
                 else if (e.KeyData == keyMenu) menu.Visible = !menu.Visible;
                 else if (e.KeyData == keySnap) Snapshot();
             }
-            catch (Exception ex) { Log("Touche : " + ex); }
+            catch (Exception ex) { Log("Key: " + ex); }
+        }
+
+        // SHVDN 3.6.0 (stable) has no ScriptDomain.ExecuteTaskWithGameThreadTlsContext: batched natives need a v3.7.0 nightly.
+        private bool shvdnOk = true;
+        private static bool ShvdnSupported()
+        {
+            // typeof() binds to the referenced ScriptHookVDotNet assembly itself, so the check cannot miss a lazily loaded assembly
+            try { foreach (System.Reflection.MethodInfo m in typeof(SHVDN.ScriptDomain).GetMethods()) if (m.Name == "ExecuteTaskWithGameThreadTlsContext") return true; return false; }   // GetMethods: no AmbiguousMatchException if overloads appear
+            catch (Exception) { return false; }
         }
 
         private void Toggle()
         {
-            if (failed) { Notify("~r~LiDAR V indisponible~s~ (voir scripts\\LidarV.log)"); return; }
+            if (!shvdnOk) { Notify("~r~LiDAR V needs ScriptHookVDotNet v3.7.0 nightly~s~ (the 3.6.0 stable build is too old). See the GitHub page."); return; }
+            if (failed) { Notify("~r~LiDAR V unavailable~s~ (see scripts\\LidarV.log)"); return; }
             if (!enabled)
             {
-                if (!InitEngine()) { failed = true; Notify("~r~LiDAR V : coeur natif introuvable~s~"); return; }
+                if (!InitEngine()) { failed = true; Notify("~r~LiDAR V: native core not found~s~ (scripts\\LidarV\\LidarCore.native)"); return; }
                 enabled = true; scanning = true;
                 SetupSensor(Profiles.ById(sensorId));
                 core.Clear(); mirrorTotal = 0;
                 core.RenderEnable(1);
-                Notify("~b~LiDAR V~s~ actif : " + profile.Name + (gpuOk ? "" : " ~o~(rendu GPU indisponible)~s~"));
+                Notify("~b~LiDAR V~s~ on: " + profile.Name + (gpuOk ? "" : " ~o~(GPU rendering unavailable)~s~"));
             }
             else
             {
@@ -221,7 +233,7 @@ namespace LidarV
                 DeletePuck(); mountVeh = null; DeleteTripod();
                 if (rec != null) ToggleRecord();
                 core.RenderEnable(0);
-                Notify("~b~LiDAR V~s~ arrete");
+                Notify("~b~LiDAR V~s~ off");
             }
         }
 
@@ -248,8 +260,8 @@ namespace LidarV
             }
             catch (Exception ex)
             {
-                Log("Erreur : " + ex);
-                if (!failed) { failed = true; enabled = false; Notify("~r~LiDAR V : erreur~s~ (scripts\\LidarV.log)"); try { if (core != null) core.RenderEnable(0); } catch { } }
+                Log("Error: " + ex);
+                if (!failed) { failed = true; enabled = false; Notify("~r~LiDAR V: error~s~ (scripts\\LidarV.log)"); try { if (core != null) core.RenderEnable(0); } catch { } }
             }
         }
 
@@ -386,26 +398,26 @@ namespace LidarV
         {
             if (profile == null) return "";
             StringBuilder b = new StringBuilder();
-            string mount = tlsActive ? "trepied" : (mountVeh != null ? "toit du vehicule" : (profile.Pattern == PatternKind.Spinning ? "sac a dos" : "a la main"));
+            string mount = tlsActive ? "tripod" : (mountVeh != null ? "vehicle roof" : (profile.Pattern == PatternKind.Spinning ? "backpack" : "handheld"));
             b.Append("#LiDAR V  ").Append(profile.Name).Append("  [").Append(mount).Append("]\n");
             if (profile.Pattern == PatternKind.Dome)
-                b.Append(string.Format(Fr, " station {0:0.0} %   {1:N0} / {2:N0} tirs   duree instrument {3:0.000} s\n", 100.0 * pattern.DomeIndex / Math.Max(1, pattern.DomeTotal), pattern.DomeIndex, pattern.DomeTotal, pattern.DomeTotal / profile.PointsPerSecond));
+                b.Append(string.Format(Fr, " station {0:0.0} %   {1:N0} / {2:N0} shots   instrument time {3:0.000} s\n", 100.0 * pattern.DomeIndex / Math.Max(1, pattern.DomeTotal), pattern.DomeIndex, pattern.DomeTotal, pattern.DomeTotal / profile.PointsPerSecond));
             else
-                b.Append(string.Format(Fr, " {0}   {1}   compensation de mouvement : {2}\n", profile.Pattern == PatternKind.Spinning ? profile.RotHz.ToString("0", Fr) + " Hz" : "10 Hz", ModeNames[(int)returnMode], deskew ? "IMU" : "AUCUNE"));
-            b.Append(string.Format(Fr, " tirs {0,9:N0}/s   points {1,9:N0}/s   capteur reel {2:N0}/s\n", shotsPerSec, ptsPerSec, profile.PointsPerSecond));
-            b.Append(string.Format(Fr, " sans retour {0,4:0} %   pixels mixtes {1:0.0} %   satures {2:0.00} %\n", dropPct, 100.0 * stats.Mixed / Math.Max(1, stats.Shots), 100.0 * stats.Saturated / Math.Max(1, stats.Points)));
-            b.Append(string.Format(Fr, " portee 90 %  cible 10 % : {0:0} m (fiche {1:0} m)   80 % : {2:0} m\n", phys.RangeNow(0.1f), profile.R10, phys.RangeNow(0.8f)));
+                b.Append(string.Format(Fr, " {0}   {1}   motion compensation: {2}\n", profile.Pattern == PatternKind.Spinning ? profile.RotHz.ToString("0", Fr) + " Hz" : "10 Hz", ModeNames[(int)returnMode], deskew ? "IMU" : "NONE"));
+            b.Append(string.Format(Fr, " shots {0,9:N0}/s   points {1,9:N0}/s   real sensor {2:N0}/s\n", shotsPerSec, ptsPerSec, profile.PointsPerSecond));
+            b.Append(string.Format(Fr, " no return {0,4:0} %   mixed pixels {1:0.0} %   saturated {2:0.00} %\n", dropPct, 100.0 * stats.Mixed / Math.Max(1, stats.Shots), 100.0 * stats.Saturated / Math.Max(1, stats.Points)));
+            b.Append(string.Format(Fr, " range @90 %  10 % target: {0:0} m (datasheet {1:0} m)   80 %: {2:0} m\n", phys.RangeNow(0.1f), profile.R10, phys.RangeNow(0.8f)));
             Weather w = phys.WeatherNow;
-            b.Append(string.Format(Fr, ">{0}  visibilite {1:0.##} km  pluie {2:0.#} mm/h  neige {3:0.#}  sol mouille {4:0} %\n", weatherName, w.VisibilityKm, w.RainMmH, w.SnowMmH, w.Wetness * 100));
-            b.Append(string.Format(Fr, ">extinction {0:0.00} /km   soleil {1:0} klx (hauteur {2:0} deg)   ciel {3:0} klx{4}\n",
-                phys.AlphaNow * 1000, w.SunKlx, Math.Asin(Math.Max(-1f, Math.Min(1f, w.SunDir.Z))) * 180 / Math.PI, w.SkyKlx, w.Covered ? "   abrite" : ""));
-            b.Append(string.Format(Fr, ">echos meteo : pluie {0:N0}  brouillard {1:N0}  neige {2:N0}  projections {3:N0}  soleil {4:N0}\n",
+            b.Append(string.Format(Fr, ">{0}  visibility {1:0.##} km  rain {2:0.#} mm/h  snow {3:0.#}  wet ground {4:0} %\n", weatherName, w.VisibilityKm, w.RainMmH, w.SnowMmH, w.Wetness * 100));
+            b.Append(string.Format(Fr, ">extinction {0:0.00} /km   sun {1:0} klx (elevation {2:0} deg)   sky {3:0} klx{4}\n",
+                phys.AlphaNow * 1000, w.SunKlx, Math.Asin(Math.Max(-1f, Math.Min(1f, w.SunDir.Z))) * 180 / Math.PI, w.SkyKlx, w.Covered ? "   sheltered" : ""));
+            b.Append(string.Format(Fr, ">weather echoes: rain {0:N0}  fog {1:N0}  snow {2:N0}  spray {3:N0}  sun {4:N0}\n",
                 stats.ByKind[Kind.Rain], stats.ByKind[Kind.Fog], stats.ByKind[Kind.Snow], stats.ByKind[Kind.Spray] + stats.ByKind[Kind.Dust], stats.ByKind[Kind.Sun] + stats.ByKind[Kind.Noise]));
             NStats gs; core.Stats(out gs);
-            b.Append(string.Format(Fr, ">budget {0:N0} tirs/image  {1:0.0} ms  ({2:0.0} us/tir)  GPU {3:0.00} ms  {4:N0} pts affiches  {5:0} IPS",
+            b.Append(string.Format(Fr, ">budget {0:N0} shots/frame  {1:0.0} ms  ({2:0.0} us/shot)  GPU {3:0.00} ms  {4:N0} pts shown  {5:0} FPS",
                 budget, tickMs, usPerShot, gs.CpuMs, gs.Live, Game.FPS));
-            if (!gpuOk || gs.State < 0) b.Append("\n!rendu GPU indisponible : ").Append(core.LastError());
-            if (rec != null) b.Append(string.Format(Fr, "\n!ENREGISTREMENT {0:mm\\:ss}   {1:N0} balayages   {2:N0} points", DateTime.Now - rec.Started, rec.Frames, rec.Points));
+            if (!gpuOk || gs.State < 0) b.Append("\n!GPU rendering unavailable: ").Append(core.LastError());
+            if (rec != null) b.Append(string.Format(Fr, "\n!RECORDING {0:mm\\:ss}   {1:N0} sweeps   {2:N0} points", DateTime.Now - rec.Started, rec.Frames, rec.Points));
             return b.ToString();
         }
 
@@ -414,24 +426,24 @@ namespace LidarV
 
         private void ToggleRecord()
         {
-            if (!enabled) { Notify("Active d'abord le LiDAR (" + keyToggle + ")"); return; }
+            if (!enabled) { Notify("Turn the LiDAR on first (" + keyToggle + ")"); return; }
             if (rec == null)
             {
                 string meta = "capteur=" + profile.Name + "\nnote=" + profile.Note + "\nmode_retour=" + returnMode + "\ncompensation_mouvement=" + deskew +
                               "\nrepere_capteur=x droite, y avant, z haut (metres)\nrepere_monde=GTA V (x est, y nord, z haut), carte PLY recentree sur l'origine indiquee dans l'en-tete\n" +
                               "champs_pcd=x y z intensity(0-100 diffus, 101-255 retro) ring time(s depuis debut balayage) return kind\n";
                 rec = new Recorder(CaptureRoot(), profile, pose, meta);
-                itRecord.Title = "Arreter l'enregistrement";
-                Notify("~r~Enregistrement~s~ : " + rec.Dir);
-                Log("Enregistrement : " + rec.Dir);
+                itRecord.Title = "Stop recording";
+                Notify("~r~Recording~s~: " + rec.Dir);
+                Log("Recording: " + rec.Dir);
             }
             else
             {
                 Recorder r = rec; rec = null;
                 r.Dispose();
-                itRecord.Title = "Enregistrer";
-                Notify(string.Format(Fr, "Enregistrement termine : {0:N0} balayages, {1:N0} points", r.Frames, r.Points));
-                Log("Enregistrement termine : " + r.Frames + " balayages, " + r.Points + " points");
+                itRecord.Title = "Record";
+                Notify(string.Format(Fr, "Recording finished: {0:N0} sweeps, {1:N0} points", r.Frames, r.Points));
+                Log("Recording finished: " + r.Frames + " sweeps, " + r.Points + " points");
             }
         }
 
@@ -440,7 +452,7 @@ namespace LidarV
         /// <summary>Capture du nuage visible : copie de l'anneau (rapide) puis ecriture PLY sur un fil d'arriere-plan.</summary>
         private void Snapshot()
         {
-            if (core == null || mirror == null || mirrorTotal == 0) { Notify("Rien a capturer"); return; }
+            if (core == null || mirror == null || mirrorTotal == 0) { Notify("Nothing to capture"); return; }
             string path = Path.Combine(CaptureRoot(), "capture_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + profile.Id + ".ply");
             NPoint[] copy = (NPoint[])mirror.Clone();
             long total = mirrorTotal; V3 origin = pose.O; string name = profile.Name;
@@ -450,10 +462,10 @@ namespace LidarV
                 try
                 {
                     int n = CloudWriter.WritePly(path, copy, total, copy.Length, origin, name, minT);
-                    snapDone = string.Format(Fr, "Capture : {0:N0} points~n~~c~{1}~s~", n, path);
-                    Log("Capture " + n + " points : " + path);
+                    snapDone = string.Format(Fr, "Snapshot: {0:N0} points~n~~c~{1}~s~", n, path);
+                    Log("Snapshot " + n + " points: " + path);
                 }
-                catch (Exception e) { snapDone = "~r~Capture impossible~s~ : " + e.Message; Log("Capture : " + e); }
+                catch (Exception e) { snapDone = "~r~Snapshot failed~s~: " + e.Message; Log("Snapshot: " + e); }
             });
         }
 
@@ -463,7 +475,7 @@ namespace LidarV
             if (!enabled) Toggle();
             if (!enabled) return;
             Ped me = Game.Player.Character;
-            if (me.IsInVehicle()) { Notify("Descends du vehicule pour poser le trepied"); return; }
+            if (me.IsInVehicle()) { Notify("Get out of the vehicle to set up the tripod"); return; }
             DeleteTripod();
             V3 f = V(me.ForwardVector); f = new V3(f.X, f.Y, 0f).Normalized();
             Vector3 at = me.Position + G(f) * 1.3f;
@@ -485,14 +497,14 @@ namespace LidarV
             SetupSensor(Profiles.Tls());
             core.Clear(); mirrorTotal = 0;
             decay = 1e9f; liDecay.SelectedIndex = DecayValues.Length - 1;
-            Notify(string.Format(Fr, "~b~Station terrestre~s~ : {0:N0} x {1:N0} = {2:N0} tirs ({3:0.##} deg)", pattern.DomeCols, pattern.DomeRows, pattern.DomeTotal, tlsRes));
+            Notify(string.Format(Fr, "~b~Terrestrial station~s~: {0:N0} x {1:N0} = {2:N0} shots ({3:0.##} deg)", pattern.DomeCols, pattern.DomeRows, pattern.DomeTotal, tlsRes));
         }
 
         private void FinishTls()
         {
             tlsActive = false; tlsDoneOnce = true;
             Snapshot();
-            Notify(string.Format(Fr, "~g~Station terminee~s~ : duree instrument {0:0.0} s. Le nuage reste affiche (remanence infinie).", pattern.DomeTotal / profile.PointsPerSecond));
+            Notify(string.Format(Fr, "~g~Station complete~s~: instrument time {0:0.0} s. The cloud stays on screen (infinite persistence).", pattern.DomeTotal / profile.PointsPerSecond));
             scanning = false;
             if (profileBeforeTls != null) { sensorId = profileBeforeTls; profileBeforeTls = null; }
         }

@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/martzloffeyden-hub/GTA-LIDAR/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/martzloffeyden-hub/GTA-LIDAR?style=for-the-badge&label=download&color=FFC24D&labelColor=0B1220"></a>
   <a href="https://martzloffeyden-hub.github.io/GTA-LIDAR/"><img alt="Live 3D viewer" src="https://img.shields.io/badge/live-3D%20viewer-00D2E6?style=for-the-badge&labelColor=0B1220"></a>
   <img alt="Tests" src="https://img.shields.io/badge/tests-63%20%2F%2063-7CFFB2?style=for-the-badge&labelColor=0B1220">
   <img alt="Warnings" src="https://img.shields.io/badge/warnings-0-7CFFB2?style=for-the-badge&labelColor=0B1220">
@@ -31,6 +32,34 @@ The image above is not a screenshot. It is 9,043,051 points of a 14.1-million-po
 drive, rendered offline by [`tools/figures/render_figures.py`](tools/figures/render_figures.py) with no retouching.
 
 <p align="center"><img src="docs/media/orbit.gif" alt="Orbit around the exported point cloud" width="80%"></p>
+
+## Try it in your own game
+
+<table>
+<tr><td>
+
+**1. Get the three usual script-mod dependencies** (GTA V Legacy, story mode, DirectX 11):
+
+| | Version | |
+|---|---|---|
+| ScriptHookV | matching your game build | [dev-c.com](http://www.dev-c.com/gtav/scripthookv/) |
+| ScriptHookVDotNet 3 | **v3.7.0 nightly** (tested nightly.188) | [nightly releases](https://github.com/scripthookvdotnet/scripthookvdotnet-nightly/releases) |
+| LemonUI (SHVDN3) | 2.x (tested 2.2) | [releases](https://github.com/LemonUIbyLemon/LemonUI/releases) |
+
+**2. [Download LiDAR V](https://github.com/martzloffeyden-hub/GTA-LIDAR/releases/latest)**, right-click the zip → *Properties* → *Unblock*,
+then drop its `scripts` folder into your GTA V folder.
+
+**3. Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>** in story mode. Menu: <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd>.
+
+</td></tr>
+</table>
+
+**Your first two minutes:** get in a car and turn it on (a VLP-16 appears on the roof) · switch to the Livox Mid-40 and watch the
+rosette fill in · set *Persistence → Mapping* and drive: you are building a 3D map · make it rain or fog with any trainer and colour
+by *Echo type* · hit *Record*, then drop the `.ply` into the [web viewer](https://martzloffeyden-hub.github.io/GTA-LIDAR/).
+
+Troubleshooting and uninstall: [`docs/INSTALL.txt`](docs/INSTALL.txt) (also inside the zip). GTA V Enhanced (DirectX 12) and the old
+SHVDN 3.6.0 stable build are not supported; the mod tells you in game if SHVDN is too old.
 
 ## At a glance
 
@@ -75,7 +104,7 @@ Livox, a coherent FMCW raster that measures radial velocity, and a tripod dome s
 | Doubled walls while driving (compensation off) | each sweep is re-projected with a single pose, as with a driver without IMU |
 
 <p align="center"><img src="docs/media/ingame.jpg" alt="Unedited in-game captures (HUD in French)" width="100%"></p>
-<p align="center"><sub>Unedited captures from the in-game benchmark (HUD text is in French). The point cloud is drawn by the mod's own Direct3D 11 renderer.</sub></p>
+<p align="center"><sub>Unedited captures from the in-game benchmark, taken before the UI was translated (HUD in French; English since v1.1). The point cloud is drawn by the mod's own Direct3D 11 renderer.</sub></p>
 
 ## Validated, not tuned by eye
 
@@ -139,20 +168,12 @@ The game engine, not the physics, is the bottleneck. The in-game benchmark measu
 
 Details: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
-## Quick start
+## Configuration
 
-**Requirements:** GTA V (story mode, PC), [ScriptHookV](http://www.dev-c.com/gtav/scripthookv/),
-[ScriptHookVDotNet 3](https://github.com/scripthookvdotnet/scripthookvdotnet), [LemonUI](https://github.com/LemonUIbyLemon/LemonUI) (SHVDN3 build).
-
-1. Download [the latest release zip](https://github.com/martzloffeyden-hub/GTA-LIDAR/releases/latest) and extract it.
-2. Install (copies three files into `scripts\`, never touches game files):
-   ```powershell
-   .\scripts\install.ps1 -GameDir "C:\Path\To\Grand Theft Auto V" -From .
-   ```
-3. In game: **Ctrl+Alt+I** sensor on/off · **Ctrl+Alt+O** menu · **Ctrl+Alt+U** PLY snapshot.
-
-Settings live in `scripts\LidarV.ini` (sensor, return mode, colours, persistence, ray budget, recording). Remove everything with
-`scripts\uninstall.ps1` (recordings are moved aside, never deleted).
+Keys: **Ctrl+Alt+I** sensor on/off · **Ctrl+Alt+O** menu · **Ctrl+Alt+U** PLY snapshot. Everything else lives in
+`scripts\LidarV.ini` (sensor, return mode, colours, persistence, ray budget, probe flags, recording folder), commented in English.
+From a clone, `scripts\install.ps1 -GameDir <GTA V>` and `scripts\uninstall.ps1` install a local build (recordings are moved aside,
+never deleted).
 
 > [!WARNING]
 > Single-player only. Never load script mods in GTA Online.
@@ -199,11 +220,11 @@ Being explicit about what this is not:
   fill it in; a single sweep is sparser than the hardware's.
 * **Geometry is GTA's collision mesh**, which is simpler than the visual mesh (thin poles, foliage detail, interiors).
 * **Material reflectances are representative values** mapped from GTA material hashes, not measurements of the game's assets.
-* Inline code comments, the in-game menu/HUD and bench output are in **French** (the author's language); docs are in English.
+* The in-game menu, HUD and notifications are in English; inline code comments, INI key names and bench output are still in French.
 
 ## Roadmap
 
-* English localisation of the in-game menu and bench output
+* English bench output and code comments
 * Packed session container (one indexed file instead of 46k PCDs) and ROS 2 bag export
 * Ground-truth semantic labels per point from GTA entity types
 * A KISS-ICP / LIO benchmark on the recorded sessions (motion-compensated vs raw)

@@ -1,0 +1,50 @@
+LiDAR V - real LiDAR sensor simulator for GTA V (story mode)
+https://github.com/martzloffeyden-hub/GTA-LIDAR
+
+REQUIREMENTS
+  - GTA V Legacy for PC, story mode, DirectX 11 graphics mode (tested on game build 1.0.3889).
+    GTA V Enhanced (DirectX 12) is NOT supported.
+  - ScriptHookV matching your game build ............ http://www.dev-c.com/gtav/scripthookv/
+  - ScriptHookVDotNet 3, v3.7.0 NIGHTLY build ....... https://github.com/scripthookvdotnet/scripthookvdotnet-nightly/releases
+    (tested with nightly.188; the old 3.6.0 "stable" release is too old and the mod will tell you so)
+  - LemonUI for SHVDN3 (tested 2.2) ................. https://github.com/LemonUIbyLemon/LemonUI/releases
+
+INSTALL (1 minute)
+  1. Before extracting: right-click the zip > Properties > tick "Unblock" > OK.
+     (Windows otherwise marks LidarV.dll as downloaded and .NET may refuse to load it.)
+  2. Copy the "scripts" folder of this zip into your GTA V folder (merge with the existing one):
+       Grand Theft Auto V\scripts\LidarV.dll
+       Grand Theft Auto V\scripts\LidarV.ini
+       Grand Theft Auto V\scripts\LidarV\LidarCore.native
+  3. Start story mode and press Ctrl+Alt+I.
+
+KEYS
+  Ctrl+Alt+I   sensor on / off
+  Ctrl+Alt+O   menu (sensor, view, colours, return mode, persistence, weather effects, recording, terrestrial scanner)
+  Ctrl+Alt+U   snapshot of the visible cloud (PLY)
+  Keys can be changed in scripts\LidarV.ini, section [Touches].
+
+YOUR FIRST TWO MINUTES
+  - Get in a car, press Ctrl+Alt+I: a Velodyne VLP-16 appears on the roof and the world turns into points.
+  - Ctrl+Alt+O > Sensor: try Ouster OS1-128, then Livox Mid-40 (watch the rosette fill in).
+  - Ctrl+Alt+O > View: Overlay draws the points on top of the game image.
+  - Ctrl+Alt+O > Persistence: Mapping (infinite), then drive: you are building a 3D map.
+  - Use any trainer to switch the weather to rain, fog or snow, and set Colours to Echo type.
+  - Ctrl+Alt+O > Record, drive, Record again: real PCD / PLY / TUM files appear in scripts\LidarV\Captures.
+    Drop the .ply into https://martzloffeyden-hub.github.io/GTA-LIDAR/ to explore it in 3D.
+  - On foot: Ctrl+Alt+O > Terrestrial scanner: start a station.
+
+TROUBLESHOOTING
+  - Nothing happens: check that ScriptHookVDotNet.log (GTA V folder) lists LidarV.dll without errors,
+    and that the zip was unblocked (step 1).
+  - "needs ScriptHookVDotNet v3.7.0 nightly": update SHVDN (link above).
+  - "native core not found": scripts\LidarV\LidarCore.native is missing.
+  - "GPU rendering unavailable": switch the game to DirectX 11 in Settings > Graphics.
+  - Low FPS: Ctrl+Alt+O > Compute time per frame > 2 ms.
+  - Details of any error: scripts\LidarV.log
+
+UNINSTALL
+  Delete scripts\LidarV.dll, scripts\LidarV.ini and the scripts\LidarV folder (it holds your recordings).
+
+Single-player only. Never load script mods in GTA Online.
+Not affiliated with Rockstar Games or Take-Two Interactive. MIT License.

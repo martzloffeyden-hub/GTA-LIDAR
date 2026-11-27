@@ -7,7 +7,7 @@ authors:
 repository-code: "https://github.com/martzloffeyden-hub/GTA-LIDAR"
 url: "https://martzloffeyden-hub.github.io/GTA-LIDAR/"
 license: MIT
-version: 1.0.0
+version: 1.1.0
 date-released: 2026-11-27
 keywords:
   - lidar
