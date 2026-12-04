@@ -22,6 +22,8 @@
 
 ---
 
+**Research behind the mod:** the sensor model, the collision evidence and the offline benchmarks live in [RAGE-LiDAR-Lab](https://github.com/martzloffeyden-hub/RAGE-LiDAR-Lab), where each number ships with a fixture and a test.
+
 **LiDAR V** turns Grand Theft Auto V into a LiDAR test range. Seven industrial sensors - from the Velodyne VLP-16 to a
 Livox rosette, a 1550 nm FMCW unit and a survey-grade terrestrial scanner - are simulated **shot by shot** against the game's
 collision world, with a physically-based link budget, NIR material reflectance, sun, fog, rain and snow, multi-echo and the
