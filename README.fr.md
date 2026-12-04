@@ -2,6 +2,8 @@
 
 # LiDAR V — simulateur de capteurs LiDAR réels pour GTA V
 
+> **La recherche derrière le mod :** le modèle de capteur, les preuves de collision et les bancs d'essai hors ligne sont dans [RAGE-LiDAR-Lab](https://github.com/martzloffeyden-hub/RAGE-LiDAR-Lab), chaque chiffre avec sa fixture et son test.
+
 Le mod reproduit le **fonctionnement physique** des LiDAR : motif de balayage réel de chaque capteur, bilan de liaison
 (1/R², réflectivité proche infrarouge par matériau, incidence, reflets spéculaires, rétroréflexion), seuil de détection
 bruité par le soleil, atténuation atmosphérique, retours parasites de la pluie, de la neige, du brouillard et des
